@@ -8,7 +8,7 @@ const state = {
   selectedPresetId: '1080p',
   fps: 60,
   encoderId: 'h264_mf',
-  bitrateKbps: 18000,
+  bitrateKbps: 28000,
   container: 'mkv',
   micDevice: '',
   outputDir: '',
@@ -36,6 +36,7 @@ async function init() {
   state.presets = await window.kadrAPI.getPresets();
   state.outputDir = state.presets.defaultOutputDir;
 
+  loadSavedProfile();
   populateResolutionSelects();
   renderScenes();
   renderSources();
@@ -43,6 +44,7 @@ async function init() {
   renderLayerInspector();
   bindEvents();
   compositor.startLoop();
+  restoreMediaSources();
 
   try {
     state.diagnostics = await window.kadrAPI.runDiagnostics();
@@ -52,6 +54,90 @@ async function init() {
   }
 
   initRealAudioEngine();
+}
+
+function saveProfile() {
+  try {
+    const payload = {
+      theme: document.documentElement.getAttribute('data-theme') || 'bento',
+      selectedPresetId: state.selectedPresetId,
+      fps: state.fps,
+      bitrateKbps: state.bitrateKbps,
+      container: state.container,
+      captureMode: state.captureMode,
+      dualEnabled: compositor.dualEnabled,
+      dualCamRatio: compositor.dualCamRatio,
+      dualGamePanX: compositor.dualGamePanX,
+      activeSceneId: compositor.activeSceneId,
+      scenes: compositor.scenes,
+      audioChannels: state.audioChannels.map((c) => ({ id: c.id, volume: c.volume, muted: c.muted })),
+    };
+    localStorage.setItem('kapture_profile_v1', JSON.stringify(payload));
+  } catch {
+    // ignore
+  }
+}
+
+function loadSavedProfile() {
+  try {
+    const raw = localStorage.getItem('kapture_profile_v1');
+    if (!raw) return;
+    const data = JSON.parse(raw);
+    if (data.theme) document.documentElement.setAttribute('data-theme', data.theme);
+    if (data.selectedPresetId) state.selectedPresetId = data.selectedPresetId;
+    if (data.fps) {
+      state.fps = data.fps;
+      compositor.setFps(data.fps);
+    }
+    if (data.bitrateKbps) state.bitrateKbps = data.bitrateKbps;
+    if (data.container) state.container = data.container;
+    if (data.captureMode) state.captureMode = data.captureMode;
+    if (typeof data.dualEnabled === 'boolean') {
+      compositor.setDualConfig({
+        enabled: data.dualEnabled,
+        camRatio: data.dualCamRatio ?? 0.35,
+        gamePanX: data.dualGamePanX ?? 0.5,
+      });
+    }
+    if (Array.isArray(data.scenes) && data.scenes.length > 0) {
+      compositor.scenes = data.scenes;
+      compositor.activeSceneId = data.activeSceneId || data.scenes[0].id;
+    }
+    if (Array.isArray(data.audioChannels)) {
+      for (const saved of data.audioChannels) {
+        const target = state.audioChannels.find((c) => c.id === saved.id);
+        if (target) {
+          target.volume = saved.volume ?? target.volume;
+          target.muted = !!saved.muted;
+        }
+      }
+    }
+    const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
+    if (p) compositor.setResolution(p.width, p.height);
+  } catch {
+    // ignore
+  }
+}
+
+async function restoreMediaSources() {
+  try {
+    const desktopSources = await window.kadrAPI.getCaptureSources();
+    for (const scene of compositor.scenes) {
+      for (const layer of scene.layers) {
+        if (layer.type === 'capture') {
+          const match = desktopSources.find((s) => s.id === layer.sourceId || s.name === layer.sourceName || `App: ${s.name}` === layer.name);
+          if (match) await compositor.attachDesktopSource(layer.id, match.id);
+        } else if (layer.type === 'webcam') {
+          await compositor.attachWebcam(layer.id);
+        } else if (layer.type === 'image' && layer.imageUrl) {
+          compositor.attachImage(layer.id, layer.imageUrl);
+        }
+      }
+    }
+    updateWebcamMiniPreview();
+  } catch {
+    // ignore
+  }
 }
 
 function setFooter(msg) {
@@ -580,13 +666,14 @@ function renderDesktopSourceGrid(filterType) {
     card.onclick = async () => {
       document.getElementById('addSourceModal').classList.add('hidden');
       const label = src.type === 'window' ? `App: ${src.name}` : src.name;
-      const layer = compositor.createLayerDefaults('capture', label);
+      const layer = compositor.createLayerDefaults('capture', label, { sourceId: src.id, sourceName: src.name });
       compositor.getActiveScene().layers.push(layer);
       compositor.selectedLayerId = layer.id;
       await compositor.attachDesktopSource(layer.id, src.id);
       renderSources();
       renderLayerInspector();
-      setFooter(`Přidán zdroj: ${label}`);
+      saveProfile();
+      setFooter(`Added source: ${label}`);
     };
     grid.appendChild(card);
   }
@@ -835,6 +922,7 @@ async function toggleStreaming() {
 
 // ── Události ─────────────────────────────────────────────────────────────────
 function bindEvents() {
+  window.addEventListener('beforeunload', saveProfile);
   document.getElementById('winMin').onclick = () => window.kadrAPI.windowControl('minimize');
   document.getElementById('winMax').onclick = () => window.kadrAPI.windowControl('maximize');
   document.getElementById('winClose').onclick = () => window.kadrAPI.windowControl('close');
@@ -897,6 +985,7 @@ function bindEvents() {
     document.getElementById('canvasPresetSelect').value = state.selectedPresetId;
     document.getElementById('fpsSelect').value = String(state.fps);
     updateSpecLabel();
+    saveProfile();
     document.getElementById('quickSpecModal').classList.add('hidden');
   };
 
@@ -906,11 +995,13 @@ function bindEvents() {
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
     if (p) compositor.setResolution(p.width, p.height);
     updateSpecLabel();
+    saveProfile();
   };
   document.getElementById('fpsSelect').onchange = (e) => {
     state.fps = parseInt(e.target.value, 10);
     compositor.setFps(state.fps);
     updateSpecLabel();
+    saveProfile();
   };
   document.getElementById('encoderSelect').onchange = (e) => { state.encoderId = e.target.value; updateEncoderHint(); };
   document.getElementById('captureModeSelect').onchange = (e) => { state.captureMode = e.target.value; };
@@ -932,9 +1023,10 @@ function bindEvents() {
 
   // Scény a Zdroje
   document.getElementById('btnAddScene').onclick = () => {
-    compositor.addScene(`Scéna ${compositor.scenes.length + 1}`);
+    compositor.addScene(`Scene ${compositor.scenes.length + 1}`);
     renderScenes();
     renderSources();
+    saveProfile();
   };
   document.getElementById('btnAddSourceMenu').onclick = () => openAddSourceModal('window');
   document.getElementById('closeAddSourceModal').onclick = () => document.getElementById('addSourceModal').classList.add('hidden');

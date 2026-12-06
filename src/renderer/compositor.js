@@ -134,12 +134,18 @@ class KadrCompositor {
 
   async attachDesktopSource(layerId, sourceId) {
     try {
+      const targetW = Math.max(1920, this.width);
+      const targetH = Math.max(1080, this.height);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
           mandatory: {
             chromeMediaSource: 'desktop',
             chromeMediaSourceId: sourceId,
+            minWidth: Math.min(this.width, 1920),
+            minHeight: Math.min(this.height, 1080),
+            maxWidth: targetW,
+            maxHeight: targetH,
             maxFrameRate: this.fps,
           },
         },
