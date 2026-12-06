@@ -21,10 +21,10 @@ class KadrCompositor {
     this.dualGamePanX = 0.5; // 0..1
 
     this.scenes = [
-      { id: 'scene-game', name: 'Hra + Facecam', layers: [] },
-      { id: 'scene-desktop', name: 'Pouze plocha', layers: [] },
-      { id: 'scene-intro', name: 'Úvodní obrazovka', layers: [] },
-      { id: 'scene-break', name: 'Přestávka', layers: [] },
+      { id: 'scene-game', name: 'Game + Facecam', layers: [] },
+      { id: 'scene-desktop', name: 'Desktop Only', layers: [] },
+      { id: 'scene-intro', name: 'Starting Soon', layers: [] },
+      { id: 'scene-break', name: 'Be Right Back', layers: [] },
     ];
     this.activeSceneId = 'scene-game';
     this.selectedLayerId = null;

@@ -1,5 +1,6 @@
 node_modules/
 dist/
+dist-portable/
 promo/raw_frames/
 promo/work/
 promo/elec_*.txt

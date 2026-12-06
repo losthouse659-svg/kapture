@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="cs" data-theme="bento">
+<html lang="en" data-theme="bento">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,45 +7,45 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Horní lišta (52px) -->
+  <!-- Top Header (52px) -->
   <header class="app-header">
     <div class="header-left">
-      <div class="brand-switcher" id="brandSwitcherBtn" title="Přepnout motiv / profil">
+      <div class="brand-switcher" id="brandSwitcherBtn" title="Switch Theme / Profile">
         <span class="brand-logo">K</span>
         <span class="brand-name">Kadr / Kapture</span>
         <span class="chevron">⌄</span>
       </div>
       <div id="themeDropdown" class="theme-dropdown hidden">
-        <div class="dropdown-title">Vzhled & Téma</div>
-        <button class="theme-opt active" data-set-theme="bento">Kapture Bento Dark (Výchozí)</button>
+        <div class="dropdown-title">Appearance & Theme</div>
+        <button class="theme-opt active" data-set-theme="bento">Kapture Bento Dark (Default)</button>
         <button class="theme-opt" data-set-theme="aurora">Kadr Aurora Glass</button>
         <button class="theme-opt" data-set-theme="oled">OLED Pure Black</button>
       </div>
     </div>
 
     <nav class="header-tabs" id="headerTabs">
-      <button class="nav-tab active" data-tab="record">Nahrávat</button>
-      <button class="nav-tab" data-tab="stream">Vysílat</button>
-      <button class="nav-tab" data-tab="library">Knihovna</button>
-      <button class="nav-tab" data-tab="scenes">Scény</button>
-      <button class="nav-tab" data-tab="settings">Nastavení</button>
-      <button class="nav-tab" data-tab="backups">Zálohy</button>
+      <button class="nav-tab active" data-tab="record">Record</button>
+      <button class="nav-tab" data-tab="stream">Stream</button>
+      <button class="nav-tab" data-tab="library">Library</button>
+      <button class="nav-tab" data-tab="scenes">Scenes</button>
+      <button class="nav-tab" data-tab="settings">Settings</button>
+      <button class="nav-tab" data-tab="backups">Backups</button>
     </nav>
 
     <div class="header-right">
-      <button class="circle-icon-btn" id="btnProfile" title="Profil & GPU Status">
+      <button class="circle-icon-btn" id="btnProfile" title="Profile & GPU Status">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 20c0-4 3.6-6 8-6s8 2 8 6"/></svg>
       </button>
-      <button class="circle-icon-btn" id="btnHistory" title="Historie & Zálohy">
+      <button class="circle-icon-btn" id="btnHistory" title="History & Backups">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>
       </button>
-      <button class="circle-icon-btn" id="btnTopSettings" title="Nastavení">
+      <button class="circle-icon-btn" id="btnTopSettings" title="Settings">
         <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
       </button>
       <div class="win-controls">
-        <button id="winMin" class="win-btn" title="Minimalizovat">—</button>
-        <button id="winMax" class="win-btn" title="Maximalizovat">□</button>
-        <button id="winClose" class="win-btn close" title="Zavřít">✕</button>
+        <button id="winMin" class="win-btn" title="Minimize">—</button>
+        <button id="winMax" class="win-btn" title="Maximize">□</button>
+        <button id="winClose" class="win-btn close" title="Close">✕</button>
       </div>
     </div>
   </header>
@@ -111,22 +111,22 @@
       </div>
     </section>
 
-    <!-- Spodní dokovací lišta (5-sloupcový OBS Bento Grid) -->
+    <!-- Bottom Dock (5-column OBS Bento Grid) -->
     <section class="bento-dock">
-      <!-- 1) Scény -->
+      <!-- 1) Scenes -->
       <div class="bento-card dock-card">
         <div class="dock-header">
-          <h3>Scény</h3>
-          <button class="round-add-btn" id="btnAddScene" title="Přidat scénu">+</button>
+          <h3>Scenes</h3>
+          <button class="round-add-btn" id="btnAddScene" title="Add Scene">+</button>
         </div>
         <div class="dock-list" id="scenesList"></div>
       </div>
 
-      <!-- 2) Zdroje -->
+      <!-- 2) Sources -->
       <div class="bento-card dock-card">
         <div class="dock-header">
-          <h3>Zdroje</h3>
-          <button class="round-add-btn" id="btnAddSourceMenu" title="Přidat zdroj">+</button>
+          <h3>Sources</h3>
+          <button class="round-add-btn" id="btnAddSourceMenu" title="Add Source">+</button>
         </div>
         <div class="dock-list" id="sourcesList"></div>
         <div id="webcamMiniPreviewWrap" class="cam-mini-wrap hidden">
@@ -134,32 +134,32 @@
         </div>
       </div>
 
-      <!-- 3) Směšovač zvuku -->
+      <!-- 3) Audio Mixer -->
       <div class="bento-card dock-card">
         <div class="dock-header">
-          <h3>Směšovač zvuku</h3>
-          <button class="subtle-pill-btn" id="btnRefreshAudio" title="Obnovit audio procesy (WASAPI)">WASAPI</button>
+          <h3>Audio Mixer</h3>
+          <button class="subtle-pill-btn" id="btnRefreshAudio" title="Cycle active Windows WASAPI app">WASAPI</button>
         </div>
         <div class="mixer-channels" id="audioMixerList"></div>
       </div>
 
-      <!-- 4) Přechody scény -->
+      <!-- 4) Scene Transitions -->
       <div class="bento-card dock-card">
         <div class="dock-header">
-          <h3>Přechody scény</h3>
+          <h3>Scene Transitions</h3>
         </div>
         <div class="transitions-body">
           <select id="transitionPrimary" class="dark-select">
-            <option value="cut">Střih</option>
-            <option value="fade">Prolnutí</option>
-            <option value="slide">Posun</option>
+            <option value="cut">Cut</option>
+            <option value="fade">Fade</option>
+            <option value="slide">Slide</option>
           </select>
           <select id="transitionSecondary" class="dark-select">
-            <option value="fade">Prolnutí</option>
-            <option value="cut">Střih</option>
+            <option value="fade">Fade</option>
+            <option value="cut">Cut</option>
           </select>
           <div class="duration-row">
-            <span>Doba:</span>
+            <span>Duration:</span>
             <div class="ms-input-wrap">
               <input type="number" id="transitionDuration" value="300" min="50" max="2000" step="50" class="tabular" />
               <span class="ms-unit">ms</span>
@@ -168,39 +168,39 @@
         </div>
       </div>
 
-      <!-- 5) Ovládání -->
+      <!-- 5) Controls -->
       <div class="bento-card dock-card">
         <div class="dock-header">
-          <h3>Ovládání</h3>
+          <h3>Controls</h3>
         </div>
         <div class="controls-stack">
-          <button id="btnStream" class="ctrl-btn btn-live">Spustit vysílání</button>
+          <button id="btnStream" class="ctrl-btn btn-live">Start Streaming</button>
           <div class="rec-btn-row">
-            <button id="btnRecord" class="ctrl-btn btn-rec" style="flex:1;"><span class="rec-dot-sm"></span><span id="btnRecordLabel">Spustit záznam</span></button>
-            <button id="btnPauseRecord" class="ctrl-btn btn-matte pause-btn hidden" title="Pozastavit / Pokračovat (F11)">⏸</button>
+            <button id="btnRecord" class="ctrl-btn btn-rec" style="flex:1;"><span class="rec-dot-sm"></span><span id="btnRecordLabel">Start Recording</span></button>
+            <button id="btnPauseRecord" class="ctrl-btn btn-matte pause-btn hidden" title="Pause / Resume (F11)">⏸</button>
           </div>
-          <button id="btnReplay" class="ctrl-btn btn-matte" title="Replay Buffer: Klikni pro zapnutí / F12 pro uložení klipu">⏪ Replay Buffer (F12)</button>
-          <button id="btnStudioMode" class="ctrl-btn btn-matte">Studio mód</button>
-          <button id="btnDockSettings" class="ctrl-btn btn-matte">Nastavení</button>
-          <button id="btnQuit" class="ctrl-btn btn-matte">Ukončit</button>
+          <button id="btnReplay" class="ctrl-btn btn-matte" title="Replay Buffer: Toggle / F12 to Save Clip">⏪ Replay Buffer (F12)</button>
+          <button id="btnStudioMode" class="ctrl-btn btn-matte">Dual-Canvas 9:16</button>
+          <button id="btnDockSettings" class="ctrl-btn btn-matte">Settings</button>
+          <button id="btnQuit" class="ctrl-btn btn-matte">Exit</button>
         </div>
       </div>
     </section>
   </div>
 
-  <!-- ZÁLOŽKA: Vysílat (RTMP Live Stream) -->
+  <!-- TAB: Stream (RTMP Live Stream) -->
   <div id="view-stream" class="subpage hidden">
     <div class="bento-card subpage-card">
-      <h2>Živé vysílání (RTMP)</h2>
-      <p class="sub-desc">Přímé vysílání přes hardwarový enkodér na Twitch, YouTube Live, Kick nebo vlastní RTMP server.</p>
+      <h2>Live Streaming (RTMP)</h2>
+      <p class="sub-desc">Direct hardware-encoded streaming to Twitch, YouTube Live, Kick, or custom RTMP servers.</p>
       <div class="form-grid">
         <div class="field">
-          <label>Platforma</label>
+          <label>Platform</label>
           <select id="streamPlatform" class="dark-select">
             <option value="rtmp://live.twitch.tv/app">Twitch (Ingest)</option>
             <option value="rtmp://a.rtmp.youtube.com/live2">YouTube Live</option>
             <option value="rtmps://fa723fc1b171.global-contribute.live-video.net/app">Kick</option>
-            <option value="custom">Vlastní RTMP server</option>
+            <option value="custom">Custom RTMP Server</option>
           </select>
         </div>
         <div class="field">
@@ -208,137 +208,137 @@
           <input type="text" id="rtmpUrlInput" class="dark-input" value="rtmp://live.twitch.tv/app" />
         </div>
         <div class="field">
-          <label>Stream Key (Klíč vysílání)</label>
+          <label>Stream Key</label>
           <input type="password" id="streamKeyInput" class="dark-input" placeholder="live_xxxxxxxxxxxx" />
         </div>
         <div class="field">
-          <label>Datový tok vysílání (kbps)</label>
+          <label>Stream Bitrate (kbps)</label>
           <input type="number" id="streamBitrateInput" class="dark-input tabular" value="6000" min="1500" max="25000" step="500" />
         </div>
       </div>
       <div class="subpage-actions">
-        <button id="btnStreamFromTab" class="ctrl-btn btn-live" style="width:220px;">Spustit živé vysílání</button>
+        <button id="btnStreamFromTab" class="ctrl-btn btn-live" style="width:220px;">Start Live Stream</button>
       </div>
     </div>
   </div>
 
-  <!-- ZÁLOŽKA: Knihovna -->
+  <!-- TAB: Library -->
   <div id="view-library" class="subpage hidden">
     <div class="bento-card subpage-card">
       <div class="subpage-head">
         <div>
-          <h2>Knihovna záznamů</h2>
-          <p class="sub-desc">Nahrané soubory 16:9 i Dual-Canvas 9:16 připravené k přehrávání a střihu.</p>
+          <h2>Recordings Library</h2>
+          <p class="sub-desc">Recorded 16:9 and Dual-Canvas 9:16 clips ready for playback and editing.</p>
         </div>
         <div style="display:flex;gap:8px;">
-          <button id="btnRefreshLibrary" class="ctrl-btn btn-matte" style="width:auto;padding:0 14px;">↻ Obnovit</button>
-          <button id="btnOpenOutputDir" class="ctrl-btn btn-matte" style="width:auto;padding:0 14px;">📁 Otevřít složku</button>
+          <button id="btnRefreshLibrary" class="ctrl-btn btn-matte" style="width:auto;padding:0 14px;">↻ Refresh</button>
+          <button id="btnOpenOutputDir" class="ctrl-btn btn-matte" style="width:auto;padding:0 14px;">📁 Open Folder</button>
         </div>
       </div>
       <div id="libraryList" class="library-grid"></div>
     </div>
   </div>
 
-  <!-- ZÁLOŽKA: Scény & Efekty (Ořez, Zaoblení, Stíny, Chroma Key, AI Pozadí, Dual-Canvas) -->
+  <!-- TAB: Scenes & Effects -->
   <div id="view-scenes" class="subpage hidden">
     <div class="bento-card subpage-card">
-      <h2>GPU Vrstvy, Efekty & Dual-Canvas 9:16</h2>
-      <p class="sub-desc">Detailní nastavení vybraného zdroje (ořez, zaoblené rohy, stíny, Chroma Key, lokální AI oddělení pozadí) i vertikálního výřezu.</p>
+      <h2>GPU Layers, Effects & Dual-Canvas 9:16</h2>
+      <p class="sub-desc">Customize crop, rounded corners, shadows, Chroma Key, local AI webcam background removal, and vertical 9:16 framing.</p>
       <div class="effects-grid">
         <div id="layerInspectorHost" class="inspector-box"></div>
         <div class="inspector-box">
-          <h4>Dual-Canvas (16:9 + 9:16 současně)</h4>
+          <h4>Dual-Canvas (16:9 + 9:16 Simultaneously)</h4>
           <label class="toggle-row">
-            <span>Aktivní paralelní záznam 9:16 (TikTok / Reels)</span>
+            <span>Enable simultaneous 9:16 vertical recording (TikTok / Reels)</span>
             <input type="checkbox" id="dualEnabledChk" checked />
           </label>
-          <div class="prop-row"><span>Poměr Kamera / Hra</span><input type="range" id="dualRatioSlider" min="20" max="55" value="35" /></div>
-          <div class="prop-row"><span>Horizontální výřez hry (Pan X)</span><input type="range" id="dualPanSlider" min="0" max="100" value="50" /></div>
+          <div class="prop-row"><span>Cam / Game Split Ratio</span><input type="range" id="dualRatioSlider" min="20" max="55" value="35" /></div>
+          <div class="prop-row"><span>Horizontal Game Pan (X)</span><input type="range" id="dualPanSlider" min="0" max="100" value="50" /></div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ZÁLOŽKA: Nastavení -->
+  <!-- TAB: Settings -->
   <div id="view-settings" class="subpage hidden">
     <div class="bento-card subpage-card">
-      <h2>Nastavení Kapture</h2>
+      <h2>Kapture Settings</h2>
       <div class="form-grid">
         <div class="field">
-          <label>Rozlišení plátna (Canvas)</label>
+          <label>Canvas Resolution</label>
           <select id="canvasPresetSelect" class="dark-select"></select>
         </div>
         <div class="field">
-          <label>Snímková frekvence (FPS)</label>
+          <label>Frame Rate (FPS)</label>
           <select id="fpsSelect" class="dark-select"></select>
         </div>
         <div class="field">
-          <label>Hardwarový Enkodér (GPU)</label>
+          <label>Hardware Encoder (GPU)</label>
           <select id="encoderSelect" class="dark-select"></select>
           <small id="encoderHint" class="hint-sm"></small>
         </div>
         <div class="field">
-          <label>Režim snímání</label>
+          <label>Capture Mode</label>
           <select id="captureModeSelect" class="dark-select">
-            <option value="composited">GPU Compositor (Vrstvy + Dual-Canvas)</option>
+            <option value="composited">GPU Compositor (Layers + Dual-Canvas)</option>
             <option value="dxgi">Direct DXGI Zero-Copy (Max FPS)</option>
           </select>
         </div>
         <div class="field">
-          <label>Datový tok záznamu (kbps)</label>
+          <label>Recording Bitrate (kbps)</label>
           <input type="number" id="bitrateInput" class="dark-input tabular" value="18000" min="2000" max="120000" step="1000" />
         </div>
         <div class="field">
-          <label>Formát souboru (Multi-Track)</label>
+          <label>Container Format (Multi-Track)</label>
           <select id="containerSelect" class="dark-select">
             <option value="mkv">MKV (Multi-Track Audio)</option>
             <option value="mp4">MP4 (Standard)</option>
           </select>
         </div>
         <div class="field">
-          <label>Mikrofon (DirectShow / WASAPI)</label>
+          <label>Microphone (DirectShow / WASAPI)</label>
           <select id="micDeviceSelect" class="dark-select"></select>
         </div>
         <div class="field">
-          <label>Výstupní složka</label>
+          <label>Output Folder</label>
           <div style="display:flex;gap:8px;">
             <input type="text" id="outputDirInput" class="dark-input" readonly style="flex:1;" />
-            <button id="btnPickFolder" class="ctrl-btn btn-matte" style="width:90px;">Vybrat</button>
+            <button id="btnPickFolder" class="ctrl-btn btn-matte" style="width:90px;">Browse</button>
           </div>
         </div>
       </div>
     </div>
   </div>
 
-  <!-- ZÁLOŽKA: Zálohy -->
+  <!-- TAB: Backups -->
   <div id="view-backups" class="subpage hidden">
     <div class="bento-card subpage-card">
-      <h2>Zálohy profilů a scén</h2>
-      <p class="sub-desc">Exportuj nebo obnov kompletní konfiguraci scén, vrstev a audio stop ve formátu JSON.</p>
+      <h2>Profile & Scene Backups</h2>
+      <p class="sub-desc">Export or restore your scenes, layers, and audio configuration as JSON.</p>
       <div class="subpage-actions" style="display:flex;gap:10px;margin-top:14px;">
-        <button id="btnExportBackup" class="ctrl-btn btn-matte" style="width:200px;">Exportovat profil (JSON)</button>
-        <button id="btnResetDefaults" class="ctrl-btn btn-matte" style="width:200px;">Obnovit výchozí scény</button>
+        <button id="btnExportBackup" class="ctrl-btn btn-matte" style="width:200px;">Export Profile (JSON)</button>
+        <button id="btnResetDefaults" class="ctrl-btn btn-matte" style="width:200px;">Reset Default Scenes</button>
       </div>
     </div>
   </div>
 
-  <!-- Spodní stavový řádek -->
+  <!-- Footer -->
   <footer class="app-footer">
-    <span id="footerStatus">Kapture připraven k nahrávání a vysílání.</span>
+    <span id="footerStatus">Kapture ready to record and stream.</span>
   </footer>
 
-  <!-- Modal: Přidat zdroj -->
+  <!-- Modal: Add Source -->
   <div id="addSourceModal" class="modal-backdrop hidden">
     <div class="bento-card modal-card">
       <div class="dock-header">
-        <h3>Přidat zdroj do scény</h3>
+        <h3>Add Source to Scene</h3>
         <button class="win-btn" id="closeAddSourceModal">✕</button>
       </div>
       <div class="add-source-types">
-        <button class="ctrl-btn btn-matte active" data-add-type="window">🎮 Pouze aplikace</button>
-        <button class="ctrl-btn btn-matte" data-add-type="screen">🖥 Celý displej</button>
-        <button class="ctrl-btn btn-matte" data-add-type="webcam">📷 Kamera</button>
-        <button class="ctrl-btn btn-matte" data-add-type="image">🖼 Obrázek</button>
+        <button class="ctrl-btn btn-matte active" data-add-type="window">🎮 App / Game Only</button>
+        <button class="ctrl-btn btn-matte" data-add-type="screen">🖥 Full Display</button>
+        <button class="ctrl-btn btn-matte" data-add-type="webcam">📷 Webcam</button>
+        <button class="ctrl-btn btn-matte" data-add-type="image">🖼 Image</button>
         <button class="ctrl-btn btn-matte" data-add-type="text">🔤 Text</button>
       </div>
       <div id="desktopSourceGrid" class="source-grid"></div>

@@ -6,7 +6,27 @@
   "scripts": {
     "start": "electron .",
     "test": "node tests/engine.test.js",
-    "build:exe": "electron-packager . Kapture --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --ignore=\"^/dist\""
+    "build:exe": "electron-packager . Kapture --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --ignore=\"^/dist\"",
+    "build:portable": "electron-builder --win portable --x64"
+  },
+  "build": {
+    "appId": "com.kadr.kapture",
+    "productName": "Kapture",
+    "win": {
+      "icon": "assets/icon.ico",
+      "target": "portable"
+    },
+    "portable": {
+      "artifactName": "Kapture.exe"
+    },
+    "directories": {
+      "output": "dist-portable"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ]
   },
   "keywords": [
     "screen-recorder",
@@ -20,6 +40,7 @@
   "license": "MIT",
   "devDependencies": {
     "@electron/packager": "^20.3.1",
-    "electron": "^35.0.0"
+    "electron": "^35.0.0",
+    "electron-builder": "^26.18.0"
   }
 }

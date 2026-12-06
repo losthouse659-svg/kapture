@@ -1,33 +1,36 @@
 # Kapture (Kadr Studio)
 
-Moderní desktopová aplikace pro nahrávání obrazovky, her a živé vysílání (RTMP) v **OBS-style Bento UI**, navržená pro minimální dopad na FPS a čistou práci s vrstvami i zvukem.
+A modern, ultra-clean **OBS-style Bento UI** screen recorder & live streamer for Windows — built for zero clutter, minimal FPS impact, and separate multi-track audio.
 
 ---
 
-## ✨ Hlavní funkce
-- **Rozlišení & FPS**: `720p`, `1080p`, `1440p`, `4K UHD`, `2480p` i nativní vertikální `9:16` (`1080×1920` / `2160×3840`) při `24 / 30 / 60 / 120 / 144 FPS`.
-- **Hardwarové enkodéry**: NVIDIA NVENC (`H.264 / HEVC / AV1`), Windows MediaFoundation HW (`h264_mf` / `hevc_mf`), AMD AMF, Intel QSV + přímý DXGI / WGC záznam.
-- **Dual-Canvas (16:9 + 9:16 současně)**: Nahrávej na šířku pro YouTube a zároveň ukládej připravený vertikální výřez pro TikTok / Reels / Shorts.
-- **Oddělené audio stopy (WASAPI)**: Samostatné řízení a záznam mikrofonu, systémového zvuku a konkrétní hry/aplikace.
-- **Záznam pouze vybrané aplikace**: Zachycení konkrétního okna/hry, webkamery (s Chroma Key a lokálním AI oddělením pozadí), obrázku i textu.
-- **Pauza záznamu (`F11`), Replay Buffer (`F12`), Screenshot (`F9`) & Živé vysílání (RTMP)** na Twitch, YouTube Live a Kick.
-- **3 Témata vzhledu**: *Kapture Bento Dark*, *Kadr Aurora Glass*, *OLED Pure Black*.
+## ✨ Key Features
+- **Resolutions & FPS**: `720p`, `1080p`, `1440p`, `4K UHD`, `2480p`, and native vertical `9:16` (`1080×1920` / `2160×3840`) at `24 / 30 / 60 / 120 / 144 FPS`.
+- **Hardware Encoders**: NVIDIA NVENC (`H.264 / HEVC / AV1`), Windows MediaFoundation HW (`h264_mf` / `hevc_mf`), AMD AMF, Intel QSV, plus DXGI / WGC capture.
+- **Dual-Canvas (16:9 + 9:16 Simultaneously)**: Record widescreen for YouTube while saving a ready-to-post 9:16 vertical cut for TikTok / Reels / Shorts at the same time.
+- **Separate Audio Tracks (WASAPI)**: Isolate and record **Voice (Mic)**, **System Audio**, **Game Audio**, and **Video** on separate tracks in a single file.
+- **App-Only Capture & GPU Effects**: Record a single app/game window, webcam with Chroma Key & local AI background removal, images, and text.
+- **Pause/Resume (`F11`), Replay Buffer (`F12`), Screenshot (`F9`) & RTMP Live Streaming** (Twitch, YouTube Live, Kick).
+- **3 Built-in Themes**: *Kapture Bento Dark*, *Kadr Aurora Glass*, *OLED Pure Black*.
 
 ---
 
-## 📥 Jak stáhnout a spustit (Návod / Tutorial)
+## 📥 How to Download & Run (Tutorial)
 
-### Možnost 1: Hotový Windows EXE (Nejrychlejší)
-1. Přejdi na stránku **[Releases](../../releases/latest)** v tomto repozitáři.
-2. Stáhni soubor **`Kapture-Windows-x64.zip`**.
-3. Rozbal archiv kamkoliv do počítače (např. `C:\Programy\Kapture\`).
-4. Spusť **`Kapture.exe`**.
-5. *(Volitelné)* Pro hardwarové enkódování nainstaluj FFmpeg, pokud ho ještě nemáš v `PATH`:
-   ```powershell
-   winget install Gyan.FFmpeg
-   ```
+### Step 1: Go to Releases
+Click **[Releases](https://github.com/losthouse659-svg/kapture/releases/latest)** on the right side of this GitHub repository (or use the link in the video description).
 
-### Možnost 2: Spuštění ze zdrojového kódu (Pro vývojáře)
+### Step 2: Download `Kapture.exe`
+- Download **`Kapture.exe`** (standalone portable Windows app — just double-click to run!)
+- *Or* download **`Kapture-Windows-x64.zip`**, extract it, and run `Kapture.exe`.
+
+### Step 3: Optional FFmpeg Setup
+For hardware-accelerated recording, ensure FFmpeg is installed on Windows:
+```powershell
+winget install Gyan.FFmpeg
+```
+
+### Run from Source (Developers)
 ```bash
 git clone https://github.com/losthouse659-svg/kapture.git
 cd kapture
@@ -35,17 +38,12 @@ npm install
 npm start
 ```
 
-Sestavení vlastního `.exe`:
-```bash
-npm run build:exe
-```
-
 ---
 
-## ⌨️ Globální klávesové zkratky (fungují i ve hře)
-| Zkratka | Akce |
+## ⌨️ Global Hotkeys (Work In-Game)
+| Hotkey | Action |
 | :--- | :--- |
-| **`F9`** | Okamžitý Screenshot (PNG do `Videos\Kadr\Screenshots`) |
-| **`F10`** | Spustit / Zastavit záznam |
-| **`F11`** | Pozastavit / Pokračovat v záznamu |
-| **`F12`** | Uložit okamžitý Replay klip (Replay Buffer) |
+| **`F9`** | Instant Screenshot (PNG) |
+| **`F10`** | Start / Stop Recording |
+| **`F11`** | Pause / Resume Recording |
+| **`F12`** | Save Instant Replay Clip |

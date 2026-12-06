@@ -20,9 +20,9 @@ const state = {
   virtualCam: false,
   studioMode: false,
   audioChannels: [
-    { id: 'mic', name: 'Mikrofon', volume: 0.9, muted: false, level: 0, wave: null },
-    { id: 'system', name: 'Systémový zvuk', volume: 0.78, muted: false, level: 0, wave: null },
-    { id: 'game', name: 'Hra (Auto WASAPI)', volume: 0.88, muted: false, level: 0, pid: null, appName: null },
+    { id: 'mic', name: 'Microphone', volume: 0.9, muted: false, level: 0, wave: null },
+    { id: 'system', name: 'System Audio', volume: 0.78, muted: false, level: 0, wave: null },
+    { id: 'game', name: 'Game (Auto WASAPI)', volume: 0.88, muted: false, level: 0, pid: null, appName: null },
   ],
   wasapiSessions: [],
 };
@@ -175,10 +175,10 @@ function renderSources() {
 
   if (items.length === 0) {
     const placeholders = [
-      { icon: '🖥', label: 'Obrazovka', type: 'capture' },
-      { icon: '📷', label: 'Kamera', type: 'webcam' },
-      { icon: '🎤', label: 'Mikrofon', type: 'audio' },
-      { icon: '🔊', label: 'Systémový zvuk', type: 'audio' },
+      { icon: '🎮', label: 'App / Game', type: 'capture' },
+      { icon: '📷', label: 'Webcam', type: 'webcam' },
+      { icon: '🎤', label: 'Microphone', type: 'audio' },
+      { icon: '🔊', label: 'System Audio', type: 'audio' },
     ];
     for (const ph of placeholders) {
       const row = document.createElement('div');
@@ -594,11 +594,11 @@ async function toggleRecording() {
     document.getElementById('recIndicator').classList.add('active-rec');
     document.getElementById('recIndicator').classList.remove('paused-rec');
     document.getElementById('btnRecord').classList.add('active');
-    document.getElementById('btnRecordLabel').textContent = 'Zastavit záznam';
+    document.getElementById('btnRecordLabel').textContent = 'Stop Recording';
     document.getElementById('btnPauseRecord').classList.remove('hidden', 'is-paused');
     document.getElementById('btnPauseRecord').textContent = '⏸';
-    triggerHudAnimation('● ZÁZNAM SPUŠTĚN', 'rec', true, false);
-    setFooter('Záznam aktivní (F10 Stop • F11 Pauza)...');
+    triggerHudAnimation('● RECORDING', 'rec', true, false);
+    setFooter('Recording active (F10 Stop • F11 Pause)...');
 
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId) || { width: 1920, height: 1080 };
     await window.kadrAPI.startRecording({

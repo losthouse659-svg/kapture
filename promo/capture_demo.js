@@ -84,6 +84,26 @@ async function captureClip(win, name, frames, intervalMs = 50) {
   `);
   await captureClip(win, '05_aurora_theme', 28, 50);
 
+  // Scéna 6: Reálná stránka GitHub Release s Kapture.exe pro tutoriál stažení
+  try {
+    await win.loadURL('https://github.com/losthouse659-svg/kapture/releases/tag/v1.0.0');
+    await sleep(1800);
+    await win.webContents.executeJavaScript(`
+      window.scrollTo({ top: 180, behavior: 'instant' });
+      const links = Array.from(document.querySelectorAll('a'));
+      const exeLink = links.find(a => /Kapture/i.test(a.textContent));
+      if (exeLink) {
+        exeLink.style.outline = '3px solid #E87A45';
+        exeLink.style.borderRadius = '8px';
+        exeLink.style.padding = '4px 10px';
+        exeLink.style.background = 'rgba(232, 122, 69, 0.16)';
+      }
+    `);
+    await captureClip(win, '06_github_download', 32, 50);
+  } catch (e) {
+    console.log('GitHub capture fallback:', e.message);
+  }
+
   console.log('CAPTURE_DEMO_DONE');
   app.quit();
 })();
