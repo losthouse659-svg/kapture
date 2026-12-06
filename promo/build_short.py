@@ -248,15 +248,15 @@ def build():
             "show_tracks": True,
         },
         {
-            "clip_dir": os.path.join(RAW_DIR, "04_live_stream"),
-            "dur": max(2.4, vo_durs[4] + 0.65),
-            "zoom_start": 1.08, "zoom_end": 1.0,
-            "cx_start": 0.50, "cx_end": 0.50,
-            "cy_start": 0.45, "cy_end": 0.45,
-            "kicker": "FREE WINDOWS EXE",
-            "headline": "DOWNLOAD KAPTURE",
-            "subline": "Zero lag. Zero clutter.",
-            "accents": ["KAPTURE"],
+            "clip_dir": os.path.join(RAW_DIR, "06_github_download") if os.path.exists(os.path.join(RAW_DIR, "06_github_download")) else os.path.join(RAW_DIR, "04_live_stream"),
+            "dur": max(3.6, vo_durs[4] + 0.8),
+            "zoom_start": 1.0, "zoom_end": 1.42,
+            "cx_start": 0.50, "cx_end": 0.35,
+            "cy_start": 0.45, "cy_end": 0.52,
+            "kicker": "HOW TO DOWNLOAD",
+            "headline": "GET KAPTURE.EXE",
+            "subline": "Link in description → Releases → Download",
+            "accents": ["KAPTURE.EXE"],
             "is_end": True,
         },
     ]
@@ -322,9 +322,9 @@ def build():
             canvas = BACKDROP.copy().convert("RGBA")
             draw = ImageDraw.Draw(canvas)
 
-            # End card lockup v poslední sekundě posledního beatu
-            if b.get("is_end") and p > 0.45:
-                ep = ease_out_cubic((p - 0.45) / 0.55)
+            # End card lockup v poslední třetině posledního beatu (po ukázce stažení z GitHubu)
+            if b.get("is_end") and p > 0.68:
+                ep = ease_out_cubic((p - 0.68) / 0.32)
                 iy = int(640 + (1 - ep) * 30)
                 canvas.alpha_composite(icon_img, ((W - 190) // 2, iy))
                 draw_centered_text(draw, iy + 220, "KAPTURE", FONT_HOOK, accent_words=["KAPTURE"])
