@@ -281,14 +281,15 @@ class KadrRecorder extends EventEmitter {
       '-y',
       '-hide_banner',
       '-loglevel', 'warning',
+      '-use_wallclock_as_timestamps', '1',
       '-f', 'image2pipe',
       '-vcodec', 'mjpeg',
-      '-framerate', String(fps),
       '-i', 'pipe:0',
     ];
 
     const audioInputs = this._appendAudioInputs(args, micDevice, audioTracks);
     args.push('-vf', `scale=${width}:${height}:flags=fast_bilinear`);
+    args.push('-fps_mode', 'cfr', '-r', String(fps));
     args.push(...buildEncoderArgs(encoderId, bitrateKbps, fps));
     this._appendAudioMapping(args, audioInputs, ext);
     if (ext === 'mp4') {

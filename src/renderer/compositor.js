@@ -250,7 +250,7 @@ class KadrCompositor {
     // Odeslání snímku do FFmpeg při nahrávání (okamžitě od prvního snímku)
     if (this.isRecording && this.onFrameCallback) {
       const interval = 1000 / this.fps;
-      if (this.lastRecordPush === 0 || now - this.lastRecordPush >= interval * 0.90) {
+      if (this.lastRecordPush === 0 || now - this.lastRecordPush >= interval * 0.75) {
         this.lastRecordPush = now;
         this._pushRecordingFrames();
       }
