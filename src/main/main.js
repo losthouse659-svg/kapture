@@ -5,6 +5,7 @@ const {
   listAudioProcesses,
   findFfmpegPath,
   getWasapiMeters,
+  stopWasapiDaemon,
   setWasapiSessionVolume,
   setWasapiSessionMute,
 } = require('../engine/hardware-probe');
@@ -107,6 +108,7 @@ app.whenReady().then(() => {
 
 app.on('window-all-closed', async () => {
   globalShortcut.unregisterAll();
+  stopWasapiDaemon();
   if (recorder && recorder.state !== 'idle') {
     await recorder.stop();
   }

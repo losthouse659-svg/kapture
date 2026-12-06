@@ -206,14 +206,40 @@ function getWasapiMeterPath() {
   return devPath;
 }
 
-async function getWasapiMeters() {
+let wasapiDaemon = null;
+let latestWasapiData = { masterPeak: 0, sessions: [] };
+
+function ensureWasapiDaemon() {
+  if (wasapiDaemon && !wasapiDaemon.killed) return;
   const exe = getWasapiMeterPath();
-  if (!fs.existsSync(exe)) return { masterPeak: 0, sessions: [] };
-  const res = await runExec(exe, ['list'], 1500);
-  try {
-    return JSON.parse(res.stdout.trim() || '{"masterPeak":0,"sessions":[]}');
-  } catch {
-    return { masterPeak: 0, sessions: [] };
+  if (!fs.existsSync(exe)) return;
+  wasapiDaemon = spawn(exe, ['daemon'], { windowsHide: true });
+  let buf = '';
+  wasapiDaemon.stdout.on('data', (chunk) => {
+    buf += chunk.toString();
+    const lines = buf.split(/\r?\n/);
+    buf = lines.pop() || '';
+    for (const line of lines) {
+      if (!line.trim()) continue;
+      try {
+        latestWasapiData = JSON.parse(line);
+      } catch {}
+    }
+  });
+  wasapiDaemon.on('close', () => {
+    wasapiDaemon = null;
+  });
+}
+
+async function getWasapiMeters() {
+  ensureWasapiDaemon();
+  return latestWasapiData;
+}
+
+function stopWasapiDaemon() {
+  if (wasapiDaemon && !wasapiDaemon.killed) {
+    try { wasapiDaemon.kill(); } catch {}
+    wasapiDaemon = null;
   }
 }
 
@@ -240,6 +266,7 @@ module.exports = {
   checkDdagrabSupport,
   runHardwareDiagnostics,
   getWasapiMeters,
+  stopWasapiDaemon,
   setWasapiSessionVolume,
   setWasapiSessionMute,
 };

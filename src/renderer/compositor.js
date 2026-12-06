@@ -216,17 +216,22 @@ class KadrCompositor {
     if (this.rafId) return;
     let lastRender = performance.now();
     const tick = (now) => {
-      lastRender = now;
-      this.renderFrame(now);
+      // V klidu šetříme GPU/CPU na 30 FPS náhledu; při záznamu jedeme na plné cílové FPS
+      const minStep = this.isRecording ? (1000 / Math.max(30, this.fps)) * 0.85 : 32;
+      if (now - lastRender >= minStep) {
+        lastRender = now;
+        this.renderFrame(now);
+      }
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
 
-    // Záložní časovač pro případ minimalizace nebo fullscreen hry
+    // Záložní časovač pouze při aktivním nahrávání na pozadí
     if (!this.bgTimer) {
       this.bgTimer = setInterval(() => {
+        if (!this.isRecording) return;
         const now = performance.now();
-        if (now - lastRender > 1000 / Math.max(30, this.fps) * 1.8) {
+        if (now - lastRender > (1000 / Math.max(30, this.fps)) * 1.8) {
           lastRender = now;
           this.renderFrame(now);
         }

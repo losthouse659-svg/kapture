@@ -408,8 +408,8 @@ async function initRealAudioEngine() {
     // Desktop loopback fallback
   }
 
-  // Reálný 60fps render mikrofonu + 100ms WASAPI polling pro Systémový zvuk & Hru
-  const renderMeters = () => {
+  // Úsporný 15fps render VU metrů (místo 144fps překreslování DOM/canvasu)
+  setInterval(() => {
     const micCh = state.audioChannels[0];
     if (micAnalyser && micTimeData && !micCh.muted) {
       micAnalyser.getByteTimeDomainData(micTimeData);
@@ -461,9 +461,7 @@ async function initRealAudioEngine() {
         wctx.stroke();
       }
     }
-    requestAnimationFrame(renderMeters);
-  };
-  requestAnimationFrame(renderMeters);
+  }, 66);
 
   setInterval(async () => {
     if (wasapiPolling) return;
@@ -509,7 +507,7 @@ async function initRealAudioEngine() {
     } finally {
       wasapiPolling = false;
     }
-  }, 90);
+  }, 200);
 }
 
 function renderAudioMixer() {
@@ -720,11 +718,12 @@ let mainMediaRec = null;
 let dualMediaRec = null;
 
 function pickBestMimeType() {
+  // Preferujeme HW H.264/AVC1 nebo rychlé VP8 před CPU-náročným VP9
   const candidates = [
     'video/x-matroska;codecs=avc1',
-    'video/webm;codecs=vp9',
     'video/webm;codecs=h264',
     'video/webm;codecs=vp8',
+    'video/webm;codecs=vp9',
     'video/webm',
   ];
   for (const m of candidates) {

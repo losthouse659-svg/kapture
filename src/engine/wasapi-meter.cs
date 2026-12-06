@@ -113,11 +113,90 @@ namespace KadrWasapi
             return s.Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
 
+        static string QueryOnce(IMMDevice device, string cmd, uint targetPid, float targetVal)
+        {
+            Guid meterGuid = typeof(IAudioMeterInformation).GUID;
+            object meterObj;
+            device.Activate(ref meterGuid, 23, IntPtr.Zero, out meterObj);
+            float masterPeak = 0f;
+            if (meterObj != null)
+            {
+                ((IAudioMeterInformation)meterObj).GetPeakValue(out masterPeak);
+            }
+
+            Guid mgrGuid = typeof(IAudioSessionManager2).GUID;
+            object mgrObj;
+            device.Activate(ref mgrGuid, 23, IntPtr.Zero, out mgrObj);
+            var mgr = (IAudioSessionManager2)mgrObj;
+
+            IAudioSessionEnumerator sessionEnum;
+            mgr.GetSessionEnumerator(out sessionEnum);
+            int count;
+            sessionEnum.GetCount(out count);
+
+            var sb = new StringBuilder();
+            sb.Append("{\"masterPeak\":").Append(masterPeak.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
+            sb.Append(",\"sessions\":[");
+
+            bool first = true;
+            Guid ctx = Guid.Empty;
+            for (int i = 0; i < count; i++)
+            {
+                IAudioSessionControl ctrl;
+                sessionEnum.GetSession(i, out ctrl);
+                var ctrl2 = ctrl as IAudioSessionControl2;
+                if (ctrl2 == null) continue;
+
+                uint pid = 0;
+                ctrl2.GetProcessId(out pid);
+                string procName = "System";
+                if (pid > 0)
+                {
+                    try { procName = Process.GetProcessById((int)pid).ProcessName; }
+                    catch { procName = "PID_" + pid; }
+                }
+
+                if (cmd == "setvol" && pid == targetPid)
+                {
+                    var volCtrl = ctrl as ISimpleAudioVolume;
+                    if (volCtrl != null) volCtrl.SetMasterVolume(Math.Max(0f, Math.Min(1f, targetVal)), ref ctx);
+                }
+                else if (cmd == "mute" && pid == targetPid)
+                {
+                    var volCtrl = ctrl as ISimpleAudioVolume;
+                    if (volCtrl != null) volCtrl.SetMute(targetVal > 0.5f, ref ctx);
+                }
+
+                float peak = 0f;
+                var m = ctrl as IAudioMeterInformation;
+                if (m != null) m.GetPeakValue(out peak);
+
+                float vol = 1f;
+                bool muted = false;
+                var v = ctrl as ISimpleAudioVolume;
+                if (v != null)
+                {
+                    v.GetMasterVolume(out vol);
+                    v.GetMute(out muted);
+                }
+
+                if (!first) sb.Append(",");
+                first = false;
+                sb.Append("{\"pid\":").Append(pid)
+                  .Append(",\"name\":\"").Append(EscapeJson(procName)).Append("\"")
+                  .Append(",\"peak\":").Append(peak.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(",\"volume\":").Append(vol.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))
+                  .Append(",\"muted\":").Append(muted ? "true" : "false")
+                  .Append("}");
+            }
+            sb.Append("]}");
+            return sb.ToString();
+        }
+
         static void Main(string[] args)
         {
             try
             {
-                // Volitelný příkaz: setvol <pid> <0.0-1.0> nebo mute <pid> <0|1>
                 string cmd = args.Length > 0 ? args[0] : "list";
                 uint targetPid = args.Length > 1 ? uint.Parse(args[1]) : 0;
                 float targetVal = args.Length > 2 ? float.Parse(args[2], System.Globalization.CultureInfo.InvariantCulture) : 1.0f;
@@ -126,83 +205,18 @@ namespace KadrWasapi
                 IMMDevice device;
                 enumerator.GetDefaultAudioEndpoint(EDataFlow.eRender, ERole.eMultimedia, out device);
 
-                // Celkový peak výstupu (Systémový zvuk)
-                Guid meterGuid = typeof(IAudioMeterInformation).GUID;
-                object meterObj;
-                device.Activate(ref meterGuid, 23, IntPtr.Zero, out meterObj);
-                float masterPeak = 0f;
-                if (meterObj != null)
+                if (cmd == "daemon")
                 {
-                    ((IAudioMeterInformation)meterObj).GetPeakValue(out masterPeak);
+                    while (true)
+                    {
+                        Console.WriteLine(QueryOnce(device, "list", 0, 1.0f));
+                        System.Threading.Thread.Sleep(200);
+                    }
                 }
-
-                Guid mgrGuid = typeof(IAudioSessionManager2).GUID;
-                object mgrObj;
-                device.Activate(ref mgrGuid, 23, IntPtr.Zero, out mgrObj);
-                var mgr = (IAudioSessionManager2)mgrObj;
-
-                IAudioSessionEnumerator sessionEnum;
-                mgr.GetSessionEnumerator(out sessionEnum);
-                int count;
-                sessionEnum.GetCount(out count);
-
-                var sb = new StringBuilder();
-                sb.Append("{\"masterPeak\":").Append(masterPeak.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture));
-                sb.Append(",\"sessions\":[");
-
-                bool first = true;
-                Guid ctx = Guid.Empty;
-                for (int i = 0; i < count; i++)
+                else
                 {
-                    IAudioSessionControl ctrl;
-                    sessionEnum.GetSession(i, out ctrl);
-                    var ctrl2 = ctrl as IAudioSessionControl2;
-                    if (ctrl2 == null) continue;
-
-                    uint pid = 0;
-                    ctrl2.GetProcessId(out pid);
-                    string procName = "System";
-                    if (pid > 0)
-                    {
-                        try { procName = Process.GetProcessById((int)pid).ProcessName; }
-                        catch { procName = "PID_" + pid; }
-                    }
-
-                    if (cmd == "setvol" && pid == targetPid)
-                    {
-                        var volCtrl = ctrl as ISimpleAudioVolume;
-                        if (volCtrl != null) volCtrl.SetMasterVolume(Math.Max(0f, Math.Min(1f, targetVal)), ref ctx);
-                    }
-                    else if (cmd == "mute" && pid == targetPid)
-                    {
-                        var volCtrl = ctrl as ISimpleAudioVolume;
-                        if (volCtrl != null) volCtrl.SetMute(targetVal > 0.5f, ref ctx);
-                    }
-
-                    float peak = 0f;
-                    var m = ctrl as IAudioMeterInformation;
-                    if (m != null) m.GetPeakValue(out peak);
-
-                    float vol = 1f;
-                    bool muted = false;
-                    var v = ctrl as ISimpleAudioVolume;
-                    if (v != null)
-                    {
-                        v.GetMasterVolume(out vol);
-                        v.GetMute(out muted);
-                    }
-
-                    if (!first) sb.Append(",");
-                    first = false;
-                    sb.Append("{\"pid\":").Append(pid)
-                      .Append(",\"name\":\"").Append(EscapeJson(procName)).Append("\"")
-                      .Append(",\"peak\":").Append(peak.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture))
-                      .Append(",\"volume\":").Append(vol.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture))
-                      .Append(",\"muted\":").Append(muted ? "true" : "false")
-                      .Append("}");
+                    Console.WriteLine(QueryOnce(device, cmd, targetPid, targetVal));
                 }
-                sb.Append("]}");
-                Console.WriteLine(sb.ToString());
             }
             catch (Exception ex)
             {
