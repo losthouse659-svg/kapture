@@ -561,7 +561,7 @@ class KadrRecorder extends EventEmitter {
         const { execFile } = require('child_process');
         execFile(
           this.ffmpegPath,
-          ['-y', '-hide_banner', '-loglevel', 'error', '-i', webmPath, '-c', 'copy', targetPath],
+          ['-y', '-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-i', webmPath, '-c', 'copy', targetPath],
           { windowsHide: true },
           (err) => {
             if (!err && fs.existsSync(targetPath)) {

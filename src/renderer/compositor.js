@@ -134,18 +134,18 @@ class KadrCompositor {
 
   async attachDesktopSource(layerId, sourceId) {
     try {
-      const targetW = Math.max(1920, this.width);
-      const targetH = Math.max(1080, this.height);
+      const targetW = Math.max(this.width, 1920);
+      const targetH = Math.max(this.height, 1080);
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: false,
         video: {
           mandatory: {
             chromeMediaSource: 'desktop',
             chromeMediaSourceId: sourceId,
-            minWidth: Math.min(this.width, 1920),
-            minHeight: Math.min(this.height, 1080),
-            maxWidth: targetW,
-            maxHeight: targetH,
+            minWidth: this.width,
+            minHeight: this.height,
+            maxWidth: Math.max(targetW, 3840),
+            maxHeight: Math.max(targetH, 2160),
             maxFrameRate: this.fps,
           },
         },
@@ -214,11 +214,24 @@ class KadrCompositor {
 
   startLoop() {
     if (this.rafId) return;
+    let lastRender = performance.now();
     const tick = (now) => {
+      lastRender = now;
       this.renderFrame(now);
       this.rafId = requestAnimationFrame(tick);
     };
     this.rafId = requestAnimationFrame(tick);
+
+    // Záložní časovač pro případ minimalizace nebo fullscreen hry
+    if (!this.bgTimer) {
+      this.bgTimer = setInterval(() => {
+        const now = performance.now();
+        if (now - lastRender > 1000 / Math.max(30, this.fps) * 1.8) {
+          lastRender = now;
+          this.renderFrame(now);
+        }
+      }, 16);
+    }
   }
 
   renderFrame(now) {

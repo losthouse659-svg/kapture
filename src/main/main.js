@@ -17,6 +17,11 @@ const {
   DUAL_CANVAS_PRESETS,
 } = require('../engine/presets');
 
+// Zabrání Chromiu zpomalovat snímkování a časovače při minimalizaci nebo spuštěné hře na celou obrazovku
+app.commandLine.appendSwitch('disable-renderer-backgrounding');
+app.commandLine.appendSwitch('disable-background-timer-throttling');
+app.commandLine.appendSwitch('disable-backgrounding-occluded-windows');
+
 let mainWindow = null;
 let recorder = null;
 let streamer = null;
@@ -36,6 +41,7 @@ function createWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       webSecurity: true,
+      backgroundThrottling: false,
     },
   });
 

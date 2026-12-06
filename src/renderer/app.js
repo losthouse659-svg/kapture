@@ -721,6 +721,8 @@ let dualMediaRec = null;
 
 function pickBestMimeType() {
   const candidates = [
+    'video/x-matroska;codecs=avc1',
+    'video/webm;codecs=vp9',
     'video/webm;codecs=h264',
     'video/webm;codecs=vp8',
     'video/webm',
@@ -737,12 +739,18 @@ function startCanvasMediaRecorder(canvas, target, fps, bitrateKbps) {
     mimeType: pickBestMimeType(),
     videoBitsPerSecond: bitrateKbps * 1000,
   });
-  rec.ondataavailable = async (e) => {
+  // Přísně sekvenční fronta zápisu, aby se WebM/EBML bloky nikdy nepomíchaly
+  let writeChain = Promise.resolve();
+  rec.ondataavailable = (e) => {
     if (e.data && e.data.size > 0) {
-      const buf = await e.data.arrayBuffer();
-      window.kadrAPI.writeMediaChunk(target, new Uint8Array(buf));
+      const blob = e.data;
+      writeChain = writeChain.then(async () => {
+        const buf = await blob.arrayBuffer();
+        window.kadrAPI.writeMediaChunk(target, new Uint8Array(buf));
+      }).catch(() => {});
     }
   };
+  rec._flushQueue = () => writeChain;
   rec.start(250);
   return rec;
 }
@@ -804,7 +812,10 @@ async function toggleRecording() {
     const stopRec = (mr) =>
       new Promise((resolve) => {
         if (!mr || mr.state === 'inactive') return resolve();
-        mr.onstop = () => resolve();
+        mr.onstop = async () => {
+          if (mr._flushQueue) await mr._flushQueue();
+          resolve();
+        };
         try { mr.stop(); } catch { resolve(); }
       });
     await Promise.all([stopRec(mainMediaRec), stopRec(dualMediaRec)]);
@@ -980,7 +991,12 @@ function bindEvents() {
     state.selectedPresetId = document.getElementById('quickCanvasSelect').value;
     state.fps = parseInt(document.getElementById('quickFpsSelect').value, 10);
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
-    if (p) compositor.setResolution(p.width, p.height);
+    if (p) {
+      compositor.setResolution(p.width, p.height);
+      const autoBr = p.height >= 2160 ? 65000 : p.height >= 1440 ? 45000 : p.height >= 1080 ? 28000 : 15000;
+      state.bitrateKbps = autoBr;
+      document.getElementById('bitrateInput').value = String(autoBr);
+    }
     compositor.setFps(state.fps);
     document.getElementById('canvasPresetSelect').value = state.selectedPresetId;
     document.getElementById('fpsSelect').value = String(state.fps);
@@ -993,7 +1009,12 @@ function bindEvents() {
   document.getElementById('canvasPresetSelect').onchange = (e) => {
     state.selectedPresetId = e.target.value;
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
-    if (p) compositor.setResolution(p.width, p.height);
+    if (p) {
+      compositor.setResolution(p.width, p.height);
+      const autoBr = p.height >= 2160 ? 65000 : p.height >= 1440 ? 45000 : p.height >= 1080 ? 28000 : 15000;
+      state.bitrateKbps = autoBr;
+      document.getElementById('bitrateInput').value = String(autoBr);
+    }
     updateSpecLabel();
     saveProfile();
   };
