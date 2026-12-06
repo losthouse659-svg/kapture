@@ -196,6 +196,12 @@ ipcMain.on('kadr:write-frame', (_evt, { target, data }) => {
   }
 });
 
+ipcMain.on('kadr:write-audio', (_evt, { source, data }) => {
+  if (recorder && recorder.state === 'recording' && data) {
+    recorder.writeAudioChunk(source, Buffer.from(data));
+  }
+});
+
 ipcMain.handle('kadr:start-stream', async (_evt, options) => {
   return streamer.start(options);
 });
@@ -205,22 +211,27 @@ ipcMain.handle('kadr:stop-stream', async () => {
 });
 
 ipcMain.handle('kadr:list-recordings', async (_evt, folderPath) => {
-  const dir = folderPath || recorder.getDefaultOutputDir();
-  if (!fs.existsSync(dir)) return [];
-  const entries = fs.readdirSync(dir);
-  return entries
-    .filter((f) => /\.(mkv|mp4|flv|mov|webm)$/i.test(f))
-    .map((f) => {
+  const baseDir = folderPath || recorder.getDefaultOutputDir();
+  if (!fs.existsSync(baseDir)) return [];
+  const folders = ['', 'Video', 'Audio from Desktop', 'Audio from Mic', 'Replays', 'Screenshots'];
+  const results = [];
+  for (const sub of folders) {
+    const dir = sub ? path.join(baseDir, sub) : baseDir;
+    if (!fs.existsSync(dir)) continue;
+    for (const f of fs.readdirSync(dir)) {
+      if (!/\.(mkv|mp4|wav|flv|mov|webm|png)$/i.test(f)) continue;
       const full = path.join(dir, f);
       const st = fs.statSync(full);
-      return {
-        name: f,
+      if (!st.isFile()) continue;
+      results.push({
+        name: sub ? `${sub} / ${f}` : f,
         path: full,
         sizeMB: (st.size / (1024 * 1024)).toFixed(2),
         mtime: st.mtimeMs,
-      };
-    })
-    .sort((a, b) => b.mtime - a.mtime);
+      });
+    }
+  }
+  return results.sort((a, b) => b.mtime - a.mtime);
 });
 
 ipcMain.handle('kadr:open-file', async (_evt, filePath) => {

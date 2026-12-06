@@ -52,9 +52,12 @@ async function runTests() {
     dualHeight: 1280,
   });
 
+  const pcmChunk = Buffer.alloc(4096, 12);
   for (let i = 0; i < 20; i++) {
     rec.writeFrame('main', jpgBuf);
     rec.writeFrame('dual', jpgBuf);
+    rec.writeAudioChunk('desktop', pcmChunk);
+    rec.writeAudioChunk('mic', pcmChunk);
     await new Promise((r) => setTimeout(r, 30));
   }
 
@@ -68,12 +71,15 @@ async function runTests() {
   assert(rec.replayRing.length > 0, 'Replay buffer musí obsahovat snímky');
 
   const stopped = await rec.stop();
-  assert(stopped.outputFiles.length === 2, 'Dual-Canvas musí vytvořit 2 výstupní soubory (16:9 + 9:16)');
+  assert(stopped.outputFiles.length === 4, `Očekávány 4 soubory (2x video + desktop wav + mic wav), bylo: ${stopped.outputFiles.length}`);
+  assert(fs.existsSync(path.join(tmpOut, 'Video')), 'Chybí složka Video');
+  assert(fs.existsSync(path.join(tmpOut, 'Audio from Desktop')), 'Chybí složka Audio from Desktop');
+  assert(fs.existsSync(path.join(tmpOut, 'Audio from Mic')), 'Chybí složka Audio from Mic');
   for (const f of stopped.outputFiles) {
     assert(fs.existsSync(f), `Chybí soubor ${f}`);
     const stat = fs.statSync(f);
     assert(stat.size > 4000, `Soubor ${f} je příliš malý (${stat.size} B)`);
-    console.log(`   OK: ${path.basename(f)} (${(stat.size / 1024).toFixed(1)} KB)`);
+    console.log(`   OK: ${path.relative(tmpOut, f)} (${(stat.size / 1024).toFixed(1)} KB)`);
   }
 
   const streamer = new KadrStreamer(diag.ffmpegPath);

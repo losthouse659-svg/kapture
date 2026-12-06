@@ -97,10 +97,36 @@ class KadrRecorder extends EventEmitter {
 
   getDefaultOutputDir() {
     const dir = path.join(os.homedir(), 'Videos', 'Kadr');
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
+    this.ensureSubfolders(dir);
     return dir;
+  }
+
+  ensureSubfolders(baseDir) {
+    const subs = ['Video', 'Audio from Desktop', 'Audio from Mic', 'Screenshots', 'Replays'];
+    for (const s of subs) {
+      const p = path.join(baseDir, s);
+      if (!fs.existsSync(p)) fs.mkdirSync(p, { recursive: true });
+    }
+  }
+
+  _writeWavHeader(fd, dataBytes, sampleRate = 48000, channels = 2, bitsPerSample = 16) {
+    const buf = Buffer.alloc(44);
+    const byteRate = sampleRate * channels * (bitsPerSample / 8);
+    const blockAlign = channels * (bitsPerSample / 8);
+    buf.write('RIFF', 0);
+    buf.writeUInt32LE(36 + dataBytes, 4);
+    buf.write('WAVE', 8);
+    buf.write('fmt ', 12);
+    buf.writeUInt32LE(16, 16);
+    buf.writeUInt16LE(1, 20);
+    buf.writeUInt16LE(channels, 22);
+    buf.writeUInt32LE(sampleRate, 24);
+    buf.writeUInt32LE(byteRate, 28);
+    buf.writeUInt16LE(blockAlign, 32);
+    buf.writeUInt16LE(bitsPerSample, 34);
+    buf.write('data', 36);
+    buf.writeUInt32LE(dataBytes, 40);
+    fs.writeSync(fd, buf, 0, 44, 0);
   }
 
   makeTimestamp() {
@@ -137,6 +163,7 @@ class KadrRecorder extends EventEmitter {
     if (!fs.existsSync(outputDir)) {
       fs.mkdirSync(outputDir, { recursive: true });
     }
+    this.ensureSubfolders(outputDir);
 
     this.mode = mode;
     this.framesMain = 0;
@@ -149,8 +176,23 @@ class KadrRecorder extends EventEmitter {
 
     const ts = this.makeTimestamp();
     const ext = container === 'mp4' ? 'mp4' : 'mkv';
-    const mainFile = path.join(outputDir, `Kadr_${ts}_${width}x${height}_${fps}fps.${ext}`);
-    this.outputFiles.push(mainFile);
+    const videoDir = path.join(outputDir, 'Video');
+    const desktopAudioDir = path.join(outputDir, 'Audio from Desktop');
+    const micAudioDir = path.join(outputDir, 'Audio from Mic');
+
+    const mainFile = path.join(videoDir, `Kapture_${ts}_${width}x${height}_${fps}fps.${ext}`);
+    this.desktopAudioFile = path.join(desktopAudioDir, `Desktop_${ts}.wav`);
+    this.micAudioFile = path.join(micAudioDir, `Mic_${ts}.wav`);
+
+    this.desktopWavFd = fs.openSync(this.desktopAudioFile, 'w+');
+    this._writeWavHeader(this.desktopWavFd, 0);
+    this.desktopBytesWritten = 0;
+
+    this.micWavFd = fs.openSync(this.micAudioFile, 'w+');
+    this._writeWavHeader(this.micWavFd, 0);
+    this.micBytesWritten = 0;
+
+    this.outputFiles.push(mainFile, this.desktopAudioFile, this.micAudioFile);
 
     if (mode === 'dxgi') {
       this.mainProcess = this._spawnDxgiProcess({
@@ -160,8 +202,8 @@ class KadrRecorder extends EventEmitter {
         fps,
         encoderId,
         bitrateKbps,
-        micDevice,
-        audioTracks,
+        micDevice: null,
+        audioTracks: [],
         ddagrabOutputIdx,
         ext,
       });
@@ -173,14 +215,14 @@ class KadrRecorder extends EventEmitter {
         fps,
         encoderId,
         bitrateKbps,
-        micDevice,
-        audioTracks,
+        micDevice: null,
+        audioTracks: [],
         ext,
         label: 'main',
       });
 
       if (dualCanvas) {
-        const dualFile = path.join(outputDir, `Kadr_${ts}_9x16_Vertical_${dualWidth}x${dualHeight}.${ext}`);
+        const dualFile = path.join(videoDir, `Kapture_${ts}_9x16_Vertical_${dualWidth}x${dualHeight}.${ext}`);
         this.outputFiles.push(dualFile);
         this.dualProcess = this._spawnPipeProcess({
           outputFile: dualFile,
@@ -351,6 +393,18 @@ class KadrRecorder extends EventEmitter {
     }
   }
 
+  writeAudioChunk(source, pcmInt16Buffer) {
+    if (this.state !== 'recording' || !pcmInt16Buffer || !pcmInt16Buffer.length) return;
+    const buf = Buffer.isBuffer(pcmInt16Buffer) ? pcmInt16Buffer : Buffer.from(pcmInt16Buffer);
+    if (source === 'desktop' && this.desktopWavFd) {
+      fs.writeSync(this.desktopWavFd, buf);
+      this.desktopBytesWritten += buf.length;
+    } else if (source === 'mic' && this.micWavFd) {
+      fs.writeSync(this.micWavFd, buf);
+      this.micBytesWritten += buf.length;
+    }
+  }
+
   /**
    * Uloží aktuální Replay Buffer jako okamžitý klip (MP4/MKV).
    */
@@ -358,8 +412,9 @@ class KadrRecorder extends EventEmitter {
     if (this.replayRing.length < 5) {
       throw new Error('Replay Buffer je zatím prázdný (počkej pár sekund).');
     }
-    const dir = outputDir || this.getDefaultOutputDir();
-    if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
+    const base = outputDir || this.getDefaultOutputDir();
+    this.ensureSubfolders(base);
+    const dir = path.join(base, 'Replays');
     const outFile = path.join(dir, `Kapture_Replay_${this.makeTimestamp()}.mp4`);
     const frames = [...this.replayRing];
 
@@ -475,6 +530,20 @@ class KadrRecorder extends EventEmitter {
       });
 
     await Promise.all([closeProc(this.mainProcess), closeProc(this.dualProcess)]);
+    if (this.desktopWavFd) {
+      try {
+        this._writeWavHeader(this.desktopWavFd, this.desktopBytesWritten || 0);
+        fs.closeSync(this.desktopWavFd);
+      } catch {}
+      this.desktopWavFd = null;
+    }
+    if (this.micWavFd) {
+      try {
+        this._writeWavHeader(this.micWavFd, this.micBytesWritten || 0);
+        fs.closeSync(this.micWavFd);
+      } catch {}
+      this.micWavFd = null;
+    }
     this.mainProcess = null;
     this.dualProcess = null;
     this.state = 'idle';

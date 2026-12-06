@@ -243,18 +243,31 @@ function updateWebcamMiniPreview() {
   }
 }
 
-// ── Směšovač zvuku (Reálný Web Audio Mic + Windows WASAPI CoreAudio) ─────────
+// ── Směšovač zvuku (Reálný Web Audio Mic + Desktop Loopback + Windows WASAPI) ──
 let micAudioCtx = null;
 let micAnalyser = null;
 let micGainNode = null;
 let micTimeData = null;
+let desktopGainNode = null;
 let wasapiPolling = false;
 const peakHistory = { system: new Array(44).fill(0), game: new Array(44).fill(0) };
+
+function float32StereoToInt16Bytes(left, right) {
+  const len = left.length;
+  const out = new Int16Array(len * 2);
+  for (let i = 0; i < len; i++) {
+    const l = Math.max(-1, Math.min(1, left[i]));
+    const r = Math.max(-1, Math.min(1, right[i]));
+    out[i * 2] = l < 0 ? l * 0x8000 : l * 0x7fff;
+    out[i * 2 + 1] = r < 0 ? r * 0x8000 : r * 0x7fff;
+  }
+  return new Uint8Array(out.buffer);
+}
 
 async function initRealAudioEngine() {
   try {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
-    micAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    micAudioCtx = new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
     const src = micAudioCtx.createMediaStreamSource(stream);
     micGainNode = micAudioCtx.createGain();
     micGainNode.gain.value = state.audioChannels[0].muted ? 0 : state.audioChannels[0].volume;
@@ -263,8 +276,50 @@ async function initRealAudioEngine() {
     micTimeData = new Uint8Array(micAnalyser.frequencyBinCount);
     src.connect(micGainNode);
     micGainNode.connect(micAnalyser);
+
+    const micProc = micAudioCtx.createScriptProcessor(4096, 2, 2);
+    micGainNode.connect(micProc);
+    micProc.connect(micAudioCtx.destination);
+    micProc.onaudioprocess = (e) => {
+      if (!state.recording || state.paused) return;
+      const L = e.inputBuffer.getChannelData(0);
+      const R = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : L;
+      window.kadrAPI.writeAudio('mic', float32StereoToInt16Bytes(L, R));
+      for (let c = 0; c < e.outputBuffer.numberOfChannels; c++) {
+        e.outputBuffer.getChannelData(c).fill(0);
+      }
+    };
   } catch {
     // Mikrofon nemusí být připojen nebo povolen
+  }
+
+  // Reálný Desktop Audio Loopback (Audio from Desktop)
+  try {
+    const deskStream = await navigator.mediaDevices.getUserMedia({
+      audio: { mandatory: { chromeMediaSource: 'desktop' } },
+      video: { mandatory: { chromeMediaSource: 'desktop', maxWidth: 32, maxHeight: 32, maxFrameRate: 1 } },
+    });
+    deskStream.getVideoTracks().forEach((t) => t.stop());
+    const deskCtx = micAudioCtx || new (window.AudioContext || window.webkitAudioContext)({ sampleRate: 48000 });
+    const deskSrc = deskCtx.createMediaStreamSource(new MediaStream(deskStream.getAudioTracks()));
+    desktopGainNode = deskCtx.createGain();
+    desktopGainNode.gain.value = state.audioChannels[1].muted ? 0 : state.audioChannels[1].volume;
+    deskSrc.connect(desktopGainNode);
+
+    const deskProc = deskCtx.createScriptProcessor(4096, 2, 2);
+    desktopGainNode.connect(deskProc);
+    deskProc.connect(deskCtx.destination);
+    deskProc.onaudioprocess = (e) => {
+      if (!state.recording || state.paused) return;
+      const L = e.inputBuffer.getChannelData(0);
+      const R = e.inputBuffer.numberOfChannels > 1 ? e.inputBuffer.getChannelData(1) : L;
+      window.kadrAPI.writeAudio('desktop', float32StereoToInt16Bytes(L, R));
+      for (let c = 0; c < e.outputBuffer.numberOfChannels; c++) {
+        e.outputBuffer.getChannelData(c).fill(0);
+      }
+    };
+  } catch {
+    // Desktop loopback fallback
   }
 
   // Reálný 60fps render mikrofonu + 100ms WASAPI polling pro Systémový zvuk & Hru
@@ -397,6 +452,8 @@ function renderAudioMixer() {
       ch.volume = parseFloat(e.target.value);
       if (ch.id === 'mic' && micGainNode) {
         micGainNode.gain.value = ch.muted ? 0 : ch.volume;
+      } else if (ch.id === 'system' && desktopGainNode) {
+        desktopGainNode.gain.value = ch.muted ? 0 : ch.volume;
       } else if (ch.id === 'game' && ch.pid) {
         window.kadrAPI.setWasapiVolume(ch.pid, ch.volume);
       }
@@ -405,6 +462,8 @@ function renderAudioMixer() {
       ch.muted = !ch.muted;
       if (ch.id === 'mic' && micGainNode) {
         micGainNode.gain.value = ch.muted ? 0 : ch.volume;
+      } else if (ch.id === 'system' && desktopGainNode) {
+        desktopGainNode.gain.value = ch.muted ? 0 : ch.volume;
       } else if (ch.id === 'game' && ch.pid) {
         window.kadrAPI.setWasapiMute(ch.pid, ch.muted);
       }

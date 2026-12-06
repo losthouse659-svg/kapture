@@ -8,7 +8,11 @@ A modern, ultra-clean **OBS-style Bento UI** screen recorder & live streamer for
 - **Resolutions & FPS**: `720p`, `1080p`, `1440p`, `4K UHD`, `2480p`, and native vertical `9:16` (`1080×1920` / `2160×3840`) at `24 / 30 / 60 / 120 / 144 FPS`.
 - **Hardware Encoders**: NVIDIA NVENC (`H.264 / HEVC / AV1`), Windows MediaFoundation HW (`h264_mf` / `hevc_mf`), AMD AMF, Intel QSV, plus DXGI / WGC capture.
 - **Dual-Canvas (16:9 + 9:16 Simultaneously)**: Record widescreen for YouTube while saving a ready-to-post 9:16 vertical cut for TikTok / Reels / Shorts at the same time.
-- **Separate Audio Tracks (WASAPI)**: Isolate and record **Voice (Mic)**, **System Audio**, **Game Audio**, and **Video** on separate tracks in a single file.
+- **Separate Audio & Video Folders**: Every recording automatically saves organized, separate files inside `Videos\Kadr\`:
+  - `Video\` (`16:9` + `9:16` Vertical clips)
+  - `Audio from Desktop\` (lossless `.wav` system/game audio)
+  - `Audio from Mic\` (lossless `.wav` microphone audio)
+  - `Replays\` & `Screenshots\`
 - **App-Only Capture & GPU Effects**: Record a single app/game window, webcam with Chroma Key & local AI background removal, images, and text.
 - **Pause/Resume (`F11`), Replay Buffer (`F12`), Screenshot (`F9`) & RTMP Live Streaming** (Twitch, YouTube Live, Kick).
 - **3 Built-in Themes**: *Kapture Bento Dark*, *Kadr Aurora Glass*, *OLED Pure Black*.
