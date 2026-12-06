@@ -1,0 +1,25 @@
+{
+  "name": "kadr",
+  "version": "1.0.0",
+  "description": "Kadr — Moderní GPU nahrávací studio s Dual-Canvas (16:9 + 9:16), multi-track audiem a Glassmorphism UI",
+  "main": "src/main/main.js",
+  "scripts": {
+    "start": "electron .",
+    "test": "node tests/engine.test.js",
+    "build:exe": "electron-packager . Kapture --platform=win32 --arch=x64 --out=dist --overwrite --icon=assets/icon.ico --ignore=\"^/dist\""
+  },
+  "keywords": [
+    "screen-recorder",
+    "obs",
+    "nvenc",
+    "dual-canvas",
+    "wasapi",
+    "glassmorphism"
+  ],
+  "author": "Lokas",
+  "license": "MIT",
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^35.0.0"
+  }
+}

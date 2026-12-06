@@ -1,0 +1,8 @@
+node_modules/
+dist/
+promo/raw_frames/
+promo/work/
+promo/elec_*.txt
+promo/*.jpg
+tmp-test/
+*.log

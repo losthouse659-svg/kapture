@@ -1,0 +1,951 @@
+/**
+ * Kapture (Kadr Studio) — UI Kontroler pro OBS-style Bento UI
+ */
+
+const state = {
+  presets: null,
+  diagnostics: null,
+  selectedPresetId: '1080p',
+  fps: 60,
+  encoderId: 'h264_mf',
+  bitrateKbps: 18000,
+  container: 'mkv',
+  micDevice: '',
+  outputDir: '',
+  captureMode: 'composited',
+  recording: false,
+  paused: false,
+  replayEnabled: false,
+  streaming: false,
+  virtualCam: false,
+  studioMode: false,
+  audioChannels: [
+    { id: 'mic', name: 'Mikrofon', volume: 0.9, muted: false, level: 0, wave: null },
+    { id: 'system', name: 'Systémový zvuk', volume: 0.78, muted: false, level: 0, wave: null },
+    { id: 'game', name: 'Hra (Auto WASAPI)', volume: 0.88, muted: false, level: 0, pid: null, appName: null },
+  ],
+  wasapiSessions: [],
+};
+
+const mainCanvas = document.getElementById('mainCanvas');
+const dualCanvas = document.getElementById('dualCanvas');
+const compositor = new window.KadrCompositor(mainCanvas, dualCanvas);
+compositor.setDualConfig({ enabled: false });
+
+async function init() {
+  state.presets = await window.kadrAPI.getPresets();
+  state.outputDir = state.presets.defaultOutputDir;
+
+  populateResolutionSelects();
+  renderScenes();
+  renderSources();
+  renderAudioMixer();
+  renderLayerInspector();
+  bindEvents();
+  compositor.startLoop();
+
+  try {
+    state.diagnostics = await window.kadrAPI.runDiagnostics();
+    applyDiagnostics(state.diagnostics);
+  } catch {
+    setFooter('Kapture připraven (základní režim).');
+  }
+
+  initRealAudioEngine();
+}
+
+function setFooter(msg) {
+  document.getElementById('footerStatus').textContent = msg;
+}
+
+function formatTime(sec) {
+  const s = Math.floor(sec || 0);
+  const p = (n) => String(n).padStart(2, '0');
+  return `${p(Math.floor(s / 3600))}:${p(Math.floor((s % 3600) / 60))}:${p(s % 60)}`;
+}
+
+function applyDiagnostics(diag) {
+  const gpuName = (diag.gpus && diag.gpus[0] && diag.gpus[0].name) || 'GPU';
+  if (diag.recommendedEncoder) state.encoderId = diag.recommendedEncoder.id;
+
+  const encSel = document.getElementById('encoderSelect');
+  encSel.innerHTML = '';
+  for (const enc of diag.encoders) {
+    const opt = document.createElement('option');
+    opt.value = enc.id;
+    opt.textContent = `${enc.label} ${enc.available ? '✓' : '✕'}`;
+    opt.disabled = !enc.available;
+    if (enc.id === state.encoderId) opt.selected = true;
+    encSel.appendChild(opt);
+  }
+  updateEncoderHint();
+
+  const micSel = document.getElementById('micDeviceSelect');
+  micSel.innerHTML = '<option value="">Žádný mikrofon</option>';
+  for (const d of diag.audioDevices || []) {
+    const opt = document.createElement('option');
+    opt.value = d.id;
+    opt.textContent = d.name;
+    micSel.appendChild(opt);
+  }
+  if (diag.audioDevices && diag.audioDevices.length > 0) {
+    state.micDevice = diag.audioDevices[0].id;
+    micSel.value = state.micDevice;
+    state.audioChannels[0].name = `Mikrofon (${diag.audioDevices[0].name.slice(0, 22)})`;
+    renderAudioMixer();
+  }
+
+  document.getElementById('outputDirInput').value = state.outputDir;
+  setFooter(`Kapture připraven k nahrávání a vysílání • ${gpuName} (${state.encoderId})`);
+}
+
+function updateEncoderHint() {
+  if (!state.diagnostics) return;
+  const enc = state.diagnostics.encoders.find((e) => e.id === state.encoderId);
+  document.getElementById('encoderHint').textContent = enc ? enc.desc : '';
+}
+
+function populateResolutionSelects() {
+  const targets = [document.getElementById('canvasPresetSelect'), document.getElementById('quickCanvasSelect')];
+  for (const sel of targets) {
+    sel.innerHTML = '';
+    for (const p of state.presets.canvasPresets) {
+      const opt = document.createElement('option');
+      opt.value = p.id;
+      opt.textContent = `${p.label} (${p.width}×${p.height})`;
+      if (p.id === state.selectedPresetId) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+
+  const fpsTargets = [document.getElementById('fpsSelect'), document.getElementById('quickFpsSelect')];
+  for (const sel of fpsTargets) {
+    sel.innerHTML = '';
+    for (const f of state.presets.fpsOptions) {
+      const opt = document.createElement('option');
+      opt.value = f;
+      opt.textContent = `${f} FPS`;
+      if (f === state.fps) opt.selected = true;
+      sel.appendChild(opt);
+    }
+  }
+  updateSpecLabel();
+}
+
+function updateSpecLabel() {
+  const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
+  const label = p ? `${p.id.replace('vertical_', '9:16 ')} ${state.fps}fps` : `${state.fps}fps`;
+  document.getElementById('outputSpecLabel').textContent = label;
+}
+
+// ── Scény & Zdroje ───────────────────────────────────────────────────────────
+function renderScenes() {
+  const list = document.getElementById('scenesList');
+  list.innerHTML = '';
+  for (const s of compositor.scenes) {
+    const row = document.createElement('div');
+    row.className = `dock-item ${s.id === compositor.activeSceneId ? 'active' : ''}`;
+    row.innerHTML = `
+      <span class="dock-item-name">${s.name}</span>
+      <div class="hover-actions">
+        ${compositor.scenes.length > 1 ? '<button class="mini-act-btn" data-del="1">✕</button>' : ''}
+      </div>
+    `;
+    row.onclick = (e) => {
+      if (e.target.dataset.del) compositor.deleteScene(s.id);
+      else {
+        compositor.activeSceneId = s.id;
+        compositor.selectedLayerId = null;
+      }
+      renderScenes();
+      renderSources();
+      renderLayerInspector();
+    };
+    list.appendChild(row);
+  }
+}
+
+function renderSources() {
+  const list = document.getElementById('sourcesList');
+  const scene = compositor.getActiveScene();
+  list.innerHTML = '';
+
+  const icons = { capture: '🖥', webcam: '📷', image: '🖼', text: '🔤', browser: '🌐' };
+  const items = [...scene.layers].reverse();
+
+  if (items.length === 0) {
+    const placeholders = [
+      { icon: '🖥', label: 'Obrazovka', type: 'capture' },
+      { icon: '📷', label: 'Kamera', type: 'webcam' },
+      { icon: '🎤', label: 'Mikrofon', type: 'audio' },
+      { icon: '🔊', label: 'Systémový zvuk', type: 'audio' },
+    ];
+    for (const ph of placeholders) {
+      const row = document.createElement('div');
+      row.className = 'dock-item';
+      row.innerHTML = `<div class="dock-item-left"><span>${ph.icon}</span><span class="dock-item-name">${ph.label}</span></div>`;
+      row.onclick = () => {
+        if (ph.type === 'capture') openAddSourceModal();
+        else if (ph.type === 'webcam') addWebcamLayer();
+        else switchTab('settings');
+      };
+      list.appendChild(row);
+    }
+    return;
+  }
+
+  for (const layer of items) {
+    const row = document.createElement('div');
+    row.className = `dock-item ${layer.id === compositor.selectedLayerId ? 'active' : ''}`;
+    row.innerHTML = `
+      <div class="dock-item-left">
+        <span>${icons[layer.type] || '▪'}</span>
+        <span class="dock-item-name">${layer.name}</span>
+      </div>
+      <div class="hover-actions">
+        <button class="mini-act-btn" data-act="eye">${layer.visible ? '👁' : '🚫'}</button>
+        <button class="mini-act-btn" data-act="del">✕</button>
+      </div>
+    `;
+    row.onclick = (e) => {
+      const act = e.target.dataset.act;
+      if (act === 'eye') {
+        layer.visible = !layer.visible;
+        renderSources();
+        return;
+      }
+      if (act === 'del') {
+        compositor.removeLayer(layer.id);
+        updateWebcamMiniPreview();
+        renderSources();
+        renderLayerInspector();
+        return;
+      }
+      compositor.selectedLayerId = layer.id;
+      renderSources();
+      renderLayerInspector();
+    };
+    list.appendChild(row);
+  }
+  updateWebcamMiniPreview();
+}
+
+function updateWebcamMiniPreview() {
+  const wrap = document.getElementById('webcamMiniPreviewWrap');
+  const video = document.getElementById('webcamMiniVideo');
+  const camLayer = compositor.getActiveScene().layers.find((l) => l.type === 'webcam' && l.visible);
+  const media = camLayer ? compositor.mediaMap.get(camLayer.id) : null;
+  if (media && media.stream) {
+    if (video.srcObject !== media.stream) video.srcObject = media.stream;
+    wrap.classList.remove('hidden');
+  } else {
+    wrap.classList.add('hidden');
+  }
+}
+
+// ── Směšovač zvuku (Reálný Web Audio Mic + Windows WASAPI CoreAudio) ─────────
+let micAudioCtx = null;
+let micAnalyser = null;
+let micGainNode = null;
+let micTimeData = null;
+let wasapiPolling = false;
+const peakHistory = { system: new Array(44).fill(0), game: new Array(44).fill(0) };
+
+async function initRealAudioEngine() {
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    micAudioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const src = micAudioCtx.createMediaStreamSource(stream);
+    micGainNode = micAudioCtx.createGain();
+    micGainNode.gain.value = state.audioChannels[0].muted ? 0 : state.audioChannels[0].volume;
+    micAnalyser = micAudioCtx.createAnalyser();
+    micAnalyser.fftSize = 256;
+    micTimeData = new Uint8Array(micAnalyser.frequencyBinCount);
+    src.connect(micGainNode);
+    micGainNode.connect(micAnalyser);
+  } catch {
+    // Mikrofon nemusí být připojen nebo povolen
+  }
+
+  // Reálný 60fps render mikrofonu + 100ms WASAPI polling pro Systémový zvuk & Hru
+  const renderMeters = () => {
+    const micCh = state.audioChannels[0];
+    if (micAnalyser && micTimeData && !micCh.muted) {
+      micAnalyser.getByteTimeDomainData(micTimeData);
+      let sumSq = 0;
+      for (let i = 0; i < micTimeData.length; i++) {
+        const v = (micTimeData[i] - 128) / 128;
+        sumSq += v * v;
+      }
+      const rms = Math.sqrt(sumSq / micTimeData.length);
+      micCh.level = Math.min(100, Math.round(rms * 280));
+      micCh.wave = micTimeData;
+    } else {
+      micCh.level = 0;
+      micCh.wave = null;
+    }
+
+    for (const ch of state.audioChannels) {
+      const bar = document.getElementById(`vu-${ch.id}`);
+      const wave = document.getElementById(`wave-${ch.id}`);
+      const lvl = ch.muted ? 0 : ch.level;
+      if (bar) bar.style.width = `${lvl}%`;
+
+      if (wave) {
+        const wctx = wave.getContext('2d');
+        wctx.clearRect(0, 0, wave.width, wave.height);
+        wctx.beginPath();
+        wctx.strokeStyle = ch.muted || lvl === 0 ? 'rgba(138,141,150,0.35)' : '#3E8E63';
+        wctx.lineWidth = 1.2;
+
+        if (ch.id === 'mic' && ch.wave && !ch.muted) {
+          const step = Math.max(1, Math.floor(ch.wave.length / 44));
+          for (let i = 0; i < 44; i++) {
+            const sample = (ch.wave[i * step] - 128) / 128;
+            const x = (i / 43) * wave.width;
+            const y = 7 + sample * 12;
+            if (i === 0) wctx.moveTo(x, y);
+            else wctx.lineTo(x, y);
+          }
+        } else {
+          const hist = peakHistory[ch.id] || peakHistory.system;
+          for (let i = 0; i < hist.length; i++) {
+            const x = (i / (hist.length - 1)) * wave.width;
+            const amp = ch.muted ? 0 : (hist[i] / 100) * 6 * (i % 2 === 0 ? 1 : -1);
+            const y = 7 + amp;
+            if (i === 0) wctx.moveTo(x, y);
+            else wctx.lineTo(x, y);
+          }
+        }
+        wctx.stroke();
+      }
+    }
+    requestAnimationFrame(renderMeters);
+  };
+  requestAnimationFrame(renderMeters);
+
+  setInterval(async () => {
+    if (wasapiPolling) return;
+    wasapiPolling = true;
+    try {
+      const data = await window.kadrAPI.getWasapiMeters();
+      state.wasapiSessions = data.sessions || [];
+
+      const sysCh = state.audioChannels[1];
+      const sysLvl = sysCh.muted ? 0 : Math.min(100, Math.round((data.masterPeak || 0) * 100 * sysCh.volume));
+      sysCh.level = sysLvl;
+      peakHistory.system.push(sysLvl);
+      if (peakHistory.system.length > 44) peakHistory.system.shift();
+
+      const gameCh = state.audioChannels[2];
+      // Najdeme buď ručně vybraný PID, nebo nejaktivnější neherní/herní proces (mimo System a Kapture)
+      let target = state.wasapiSessions.find((s) => gameCh.pid && s.pid === gameCh.pid);
+      if (!target) {
+        const candidates = state.wasapiSessions.filter(
+          (s) => s.pid > 0 && !/^(System|electron|Kapture|kadr)$/i.test(s.name)
+        );
+        candidates.sort((a, b) => b.peak - a.peak);
+        target = candidates[0];
+      }
+
+      if (target) {
+        if (gameCh.pid !== target.pid) {
+          gameCh.pid = target.pid;
+          gameCh.appName = target.name;
+          const labelEl = document.getElementById('title-game');
+          if (labelEl) labelEl.textContent = `Hra (${target.name})`;
+        }
+        const gLvl = gameCh.muted ? 0 : Math.min(100, Math.round((target.peak || 0) * 100));
+        gameCh.level = gLvl;
+        peakHistory.game.push(gLvl);
+      } else {
+        gameCh.level = 0;
+        peakHistory.game.push(0);
+      }
+      if (peakHistory.game.length > 44) peakHistory.game.shift();
+    } catch {
+      // ignore
+    } finally {
+      wasapiPolling = false;
+    }
+  }, 90);
+}
+
+function renderAudioMixer() {
+  const host = document.getElementById('audioMixerList');
+  host.innerHTML = '';
+
+  for (const ch of state.audioChannels) {
+    const el = document.createElement('div');
+    el.className = 'mixer-ch';
+    const displayTitle = ch.id === 'game' && ch.appName ? `Hra (${ch.appName})` : ch.name;
+    const speakerSvg = ch.muted
+      ? '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="#D9534F" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>'
+      : '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>';
+    el.innerHTML = `
+      <div class="mixer-ch-title"><span id="title-${ch.id}">${displayTitle}</span></div>
+      <div class="vu-meter-wrap">
+        <canvas class="vu-wave-canvas" id="wave-${ch.id}" width="260" height="14"></canvas>
+        <div class="vu-bar-track"><div class="vu-bar-fill" id="vu-${ch.id}"></div></div>
+      </div>
+      <div class="vol-row">
+        <input type="range" class="vol-slider" min="0" max="1" step="0.02" value="${ch.volume}" data-ch="${ch.id}">
+        <button class="mute-btn" data-mute="${ch.id}" title="${ch.muted ? 'Zapnout zvuk' : 'Ztlumit'}">${speakerSvg}</button>
+      </div>
+    `;
+    el.querySelector('[data-ch]').oninput = (e) => {
+      ch.volume = parseFloat(e.target.value);
+      if (ch.id === 'mic' && micGainNode) {
+        micGainNode.gain.value = ch.muted ? 0 : ch.volume;
+      } else if (ch.id === 'game' && ch.pid) {
+        window.kadrAPI.setWasapiVolume(ch.pid, ch.volume);
+      }
+    };
+    el.querySelector('[data-mute]').onclick = () => {
+      ch.muted = !ch.muted;
+      if (ch.id === 'mic' && micGainNode) {
+        micGainNode.gain.value = ch.muted ? 0 : ch.volume;
+      } else if (ch.id === 'game' && ch.pid) {
+        window.kadrAPI.setWasapiMute(ch.pid, ch.muted);
+      }
+      renderAudioMixer();
+    };
+    host.appendChild(el);
+  }
+}
+
+// ── Inspektor GPU efektů vrstvy ──────────────────────────────────────────────
+function renderLayerInspector() {
+  const host = document.getElementById('layerInspectorHost');
+  const layer = compositor.getActiveScene().layers.find((l) => l.id === compositor.selectedLayerId);
+  if (!layer) {
+    host.innerHTML = '<h4>Vlastnosti vrstvy</h4><p class="sub-desc">Vyber vrstvu v docku Zdroje nebo klikni v náhledu pro úpravu ořezu, zaoblení, stínů, Chroma Key či AI oddělení pozadí.</p>';
+    return;
+  }
+
+  host.innerHTML = `
+    <h4>${layer.name}</h4>
+    <div class="prop-row"><span>Průhlednost</span><input type="range" data-prop="opacity" min="0.1" max="1" step="0.05" value="${layer.opacity}"></div>
+    <div class="prop-row"><span>Zaoblené rohy</span><input type="range" data-prop="borderRadius" min="0" max="120" step="2" value="${layer.borderRadius}"></div>
+    <div class="prop-row"><span>Stín (Blur)</span><input type="range" data-prop="shadowBlur" min="0" max="60" step="2" value="${layer.shadowBlur}"></div>
+    <div class="prop-row"><span>Ořez (Nahoře / Dole %)</span>
+      <div><input type="number" data-prop="cropTop" min="0" max="45" value="${layer.cropTop}" class="dark-input" style="width:56px">
+      <input type="number" data-prop="cropBottom" min="0" max="45" value="${layer.cropBottom}" class="dark-input" style="width:56px"></div>
+    </div>
+    <div class="prop-row"><span>Chroma Key (Zelené plátno)</span><input type="checkbox" data-prop="chromaEnabled" ${layer.chromaEnabled ? 'checked' : ''}></div>
+    <div class="prop-row"><span>AI Pozadí webkamery</span>
+      <select data-prop="aiBgMode" class="dark-select">
+        <option value="none" ${layer.aiBgMode === 'none' ? 'selected' : ''}>Vypnuto</option>
+        <option value="remove" ${layer.aiBgMode === 'remove' ? 'selected' : ''}>Odstranit pozadí</option>
+        <option value="blur" ${layer.aiBgMode === 'blur' ? 'selected' : ''}>Rozostřit pozadí</option>
+      </select>
+    </div>
+  `;
+
+  host.querySelectorAll('[data-prop]').forEach((el) => {
+    const key = el.dataset.prop;
+    const ev = el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input';
+    el.addEventListener(ev, () => {
+      if (el.type === 'checkbox') layer[key] = el.checked;
+      else if (el.type === 'range' || el.type === 'number') layer[key] = parseFloat(el.value) || 0;
+      else layer[key] = el.value;
+    });
+  });
+}
+
+// ── Záložky & Témata ─────────────────────────────────────────────────────────
+function switchTab(tabId) {
+  document.querySelectorAll('.nav-tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === tabId));
+  for (const id of ['record', 'stream', 'library', 'scenes', 'settings', 'backups']) {
+    document.getElementById(`view-${id}`).classList.toggle('hidden', id !== tabId);
+  }
+  if (tabId === 'library') refreshLibrary();
+}
+
+async function refreshLibrary() {
+  const grid = document.getElementById('libraryList');
+  const files = await window.kadrAPI.listRecordings(state.outputDir);
+  grid.innerHTML = '';
+  if (files.length === 0) {
+    grid.innerHTML = '<p class="sub-desc">Zatím zde nejsou žádné nahrávky.</p>';
+    return;
+  }
+  for (const f of files) {
+    const item = document.createElement('div');
+    item.className = 'lib-item';
+    item.innerHTML = `
+      <div class="lib-name">${f.name}</div>
+      <div class="lib-meta">${f.sizeMB} MB</div>
+      <button class="ctrl-btn btn-matte">▶ Přehrát</button>
+    `;
+    item.querySelector('button').onclick = () => window.kadrAPI.openFile(f.path);
+    grid.appendChild(item);
+  }
+}
+
+// ── Zdroje & Modaly (Pouze aplikace vs Celý displej) ─────────────────────────
+let cachedDesktopSources = [];
+
+async function openAddSourceModal(filterType = 'window') {
+  document.getElementById('addSourceModal').classList.remove('hidden');
+  const grid = document.getElementById('desktopSourceGrid');
+  grid.innerHTML = '<p class="sub-desc">Načítám okna a displeje...</p>';
+  cachedDesktopSources = await window.kadrAPI.getCaptureSources();
+  renderDesktopSourceGrid(filterType);
+}
+
+function renderDesktopSourceGrid(filterType) {
+  const grid = document.getElementById('desktopSourceGrid');
+  document.querySelectorAll('[data-add-type]').forEach((b) => {
+    b.classList.toggle('active', b.dataset.addType === filterType);
+  });
+
+  const filtered = cachedDesktopSources.filter((s) => !filterType || s.type === filterType);
+  grid.innerHTML = '';
+  if (filtered.length === 0) {
+    grid.innerHTML = '<p class="sub-desc">Žádné otevřené okno nenalezeno.</p>';
+    return;
+  }
+
+  for (const src of filtered) {
+    const card = document.createElement('div');
+    card.className = 'source-thumb';
+    const iconImg = src.appIcon ? `<img src="${src.appIcon}" style="width:16px;height:16px;border-radius:4px;object-fit:contain;background:transparent;">` : '';
+    card.innerHTML = `
+      <img src="${src.thumbnail}" />
+      <div style="display:flex;align-items:center;gap:6px;">
+        ${iconImg}
+        <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${src.name}</span>
+      </div>
+    `;
+    card.onclick = async () => {
+      document.getElementById('addSourceModal').classList.add('hidden');
+      const label = src.type === 'window' ? `App: ${src.name}` : src.name;
+      const layer = compositor.createLayerDefaults('capture', label);
+      compositor.getActiveScene().layers.push(layer);
+      compositor.selectedLayerId = layer.id;
+      await compositor.attachDesktopSource(layer.id, src.id);
+      renderSources();
+      renderLayerInspector();
+      setFooter(`Přidán zdroj: ${label}`);
+    };
+    grid.appendChild(card);
+  }
+}
+
+async function addWebcamLayer() {
+  const layer = compositor.createLayerDefaults('webcam', 'Kamera');
+  compositor.getActiveScene().layers.push(layer);
+  compositor.selectedLayerId = layer.id;
+  await compositor.attachWebcam(layer.id);
+  renderSources();
+  renderLayerInspector();
+}
+
+// ── HUD Animace pouze pro uživatele (mimo nahrávané video) ──────────────────
+let hudTimer = null;
+function triggerHudAnimation(text, variant = 'rec', withBrackets = false, withFlash = false) {
+  const overlay = document.getElementById('previewHudOverlay');
+  const pill = document.getElementById('hudToastPill');
+  const flash = document.getElementById('hudShutterFlash');
+
+  pill.className = `hud-toast-pill ${variant}`;
+  pill.textContent = text;
+  void pill.offsetWidth;
+  pill.classList.add('show');
+
+  if (withBrackets) {
+    overlay.classList.remove('anim-start');
+    void overlay.offsetWidth;
+    overlay.classList.add('anim-start');
+    clearTimeout(hudTimer);
+    hudTimer = setTimeout(() => overlay.classList.remove('anim-start'), 900);
+  }
+
+  if (withFlash) {
+    flash.classList.remove('flash');
+    void flash.offsetWidth;
+    flash.classList.add('flash');
+  }
+}
+
+// ── Nahrávání, Pauza, Replay Buffer, Screenshot & Vysílání ───────────────────
+function syncFrameCallback() {
+  if (state.recording || state.streaming || state.replayEnabled) {
+    compositor.recordDual = state.recording && compositor.dualEnabled && state.captureMode === 'composited';
+    compositor.onFrameCallback = (target, bytes) => window.kadrAPI.writeFrame(target, bytes);
+    compositor.isRecording = true;
+  } else {
+    compositor.isRecording = false;
+    compositor.onFrameCallback = null;
+  }
+}
+
+async function toggleRecording() {
+  if (!state.recording) {
+    // Okamžitá vizuální odezva + nulové zpoždění snímkování
+    state.recording = true;
+    state.paused = false;
+    compositor.lastRecordPush = 0;
+    syncFrameCallback();
+
+    document.getElementById('mainFrameWrap').classList.add('is-recording');
+    document.getElementById('mainFrameWrap').classList.remove('is-paused');
+    document.getElementById('recIndicator').classList.add('active-rec');
+    document.getElementById('recIndicator').classList.remove('paused-rec');
+    document.getElementById('btnRecord').classList.add('active');
+    document.getElementById('btnRecordLabel').textContent = 'Zastavit záznam';
+    document.getElementById('btnPauseRecord').classList.remove('hidden', 'is-paused');
+    document.getElementById('btnPauseRecord').textContent = '⏸';
+    triggerHudAnimation('● ZÁZNAM SPUŠTĚN', 'rec', true, false);
+    setFooter('Záznam aktivní (F10 Stop • F11 Pauza)...');
+
+    const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId) || { width: 1920, height: 1080 };
+    await window.kadrAPI.startRecording({
+      mode: state.captureMode,
+      width: p.width,
+      height: p.height,
+      fps: state.fps,
+      encoderId: state.encoderId,
+      bitrateKbps: state.bitrateKbps,
+      container: state.container,
+      outputDir: state.outputDir,
+      dualCanvas: compositor.dualEnabled && state.captureMode === 'composited',
+      dualWidth: 1080,
+      dualHeight: 1920,
+      micDevice: state.micDevice || null,
+    });
+  } else {
+    await window.kadrAPI.stopRecording();
+  }
+}
+
+async function togglePauseRecording() {
+  if (!state.recording) return;
+  const pauseBtn = document.getElementById('btnPauseRecord');
+  const recInd = document.getElementById('recIndicator');
+  const wrap = document.getElementById('mainFrameWrap');
+  if (!state.paused) {
+    await window.kadrAPI.pauseRecording();
+    state.paused = true;
+    pauseBtn.textContent = '▶';
+    pauseBtn.classList.add('is-paused');
+    recInd.classList.remove('active-rec');
+    recInd.classList.add('paused-rec');
+    wrap.classList.remove('is-recording');
+    wrap.classList.add('is-paused');
+    triggerHudAnimation('⏸ PAUZA', 'pause', false, false);
+    setFooter('Záznam pozastaven (F11 pro pokračování).');
+  } else {
+    await window.kadrAPI.resumeRecording();
+    state.paused = false;
+    pauseBtn.textContent = '⏸';
+    pauseBtn.classList.remove('is-paused');
+    recInd.classList.add('active-rec');
+    recInd.classList.remove('paused-rec');
+    wrap.classList.add('is-recording');
+    wrap.classList.remove('is-paused');
+    triggerHudAnimation('▶ POKRAČUJI', 'rec', true, false);
+    setFooter('Záznam pokračuje...');
+  }
+}
+
+async function toggleReplayBuffer() {
+  state.replayEnabled = !state.replayEnabled;
+  await window.kadrAPI.toggleReplay(state.replayEnabled);
+  syncFrameCallback();
+  const btn = document.getElementById('btnReplay');
+  btn.classList.toggle('active', state.replayEnabled);
+  btn.textContent = state.replayEnabled ? '💾 Replay Aktivní (F12)' : '⏪ Replay Buffer (F12)';
+  setFooter(state.replayEnabled ? 'Replay Buffer běží — stiskni F12 pro uložení posledních sekund.' : 'Replay Buffer vypnut.');
+}
+
+async function saveReplayHighlight() {
+  if (!state.replayEnabled) {
+    await toggleReplayBuffer();
+    return;
+  }
+  try {
+    setFooter('Ukládám Replay klip...');
+    const outFile = await window.kadrAPI.saveReplay({
+      fps: state.fps,
+      encoderId: state.encoderId,
+      bitrateKbps: state.bitrateKbps,
+      outputDir: state.outputDir,
+    });
+    triggerHudAnimation('⏪ KLIP ULOŽEN', 'shot', true, false);
+    setFooter(`Replay klip uložen: ${outFile}`);
+  } catch (err) {
+    setFooter(`Replay: ${err.message}`);
+  }
+}
+
+function takeScreenshot() {
+  triggerHudAnimation('📸 SCREENSHOT', 'shot', false, true);
+  mainCanvas.toBlob(async (blob) => {
+    if (!blob) return;
+    const buf = await blob.arrayBuffer();
+    const file = await window.kadrAPI.saveScreenshot({ data: new Uint8Array(buf), outputDir: state.outputDir });
+    setFooter(`Screenshot uložen (F9): ${file}`);
+  }, 'image/png');
+}
+
+async function toggleStreaming() {
+  if (!state.streaming) {
+    const rtmpUrl = document.getElementById('rtmpUrlInput').value.trim();
+    const streamKey = document.getElementById('streamKeyInput').value.trim();
+    if (!streamKey) {
+      switchTab('stream');
+      setFooter('Zadej prosím Stream Key v záložce Vysílat.');
+      return;
+    }
+    const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId) || { width: 1920, height: 1080 };
+    await window.kadrAPI.startStream({
+      rtmpUrl,
+      streamKey,
+      width: p.width,
+      height: p.height,
+      fps: state.fps,
+      encoderId: state.encoderId,
+      bitrateKbps: parseInt(document.getElementById('streamBitrateInput').value, 10) || 6000,
+      micDevice: state.micDevice || null,
+    });
+    state.streaming = true;
+    syncFrameCallback();
+    document.getElementById('liveIndicator').classList.add('active-live');
+    document.getElementById('btnStream').classList.add('active');
+    document.getElementById('btnStream').textContent = 'Zastavit vysílání';
+    document.getElementById('btnStreamFromTab').textContent = 'Zastavit vysílání';
+    setFooter(`Živé vysílání aktivní (${rtmpUrl})`);
+  } else {
+    await window.kadrAPI.stopStream();
+  }
+}
+
+// ── Události ─────────────────────────────────────────────────────────────────
+function bindEvents() {
+  document.getElementById('winMin').onclick = () => window.kadrAPI.windowControl('minimize');
+  document.getElementById('winMax').onclick = () => window.kadrAPI.windowControl('maximize');
+  document.getElementById('winClose').onclick = () => window.kadrAPI.windowControl('close');
+  document.getElementById('btnQuit').onclick = () => window.kadrAPI.quitApp();
+
+  // Témata
+  document.getElementById('brandSwitcherBtn').onclick = () => {
+    document.getElementById('themeDropdown').classList.toggle('hidden');
+  };
+  document.querySelectorAll('[data-set-theme]').forEach((btn) => {
+    btn.onclick = () => {
+      document.documentElement.setAttribute('data-theme', btn.dataset.setTheme);
+      document.querySelectorAll('[data-set-theme]').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      document.getElementById('themeDropdown').classList.add('hidden');
+    };
+  });
+
+  // Záložky
+  document.querySelectorAll('.nav-tab').forEach((b) => {
+    b.onclick = () => switchTab(b.dataset.tab);
+  });
+  document.getElementById('btnTopSettings').onclick = () => switchTab('settings');
+  document.getElementById('btnDockSettings').onclick = () => switchTab('settings');
+  document.getElementById('btnHistory').onclick = () => switchTab('backups');
+  document.getElementById('btnProfile').onclick = () => switchTab('settings');
+  document.getElementById('btnToggleInspector').onclick = () => switchTab('scenes');
+
+  // Dual-Canvas / Studio Mód
+  const toggleDual = () => {
+    const next = !compositor.dualEnabled;
+    compositor.setDualConfig({ enabled: next });
+    state.studioMode = next;
+    document.getElementById('dualFrame').classList.toggle('hidden', !next);
+    document.getElementById('btnToggleDual').classList.toggle('active', next);
+    document.getElementById('btnStudioMode').classList.toggle('active', next);
+    document.getElementById('dualEnabledChk').checked = next;
+  };
+  document.getElementById('btnToggleDual').onclick = toggleDual;
+  document.getElementById('btnStudioMode').onclick = toggleDual;
+
+  document.getElementById('btnScreenshot').onclick = takeScreenshot;
+  document.getElementById('btnPauseRecord').onclick = togglePauseRecording;
+  document.getElementById('btnReplay').onclick = toggleReplayBuffer;
+
+  document.getElementById('btnFullscreen').onclick = () => {
+    if (!document.fullscreenElement) mainCanvas.requestFullscreen().catch(() => {});
+    else document.exitFullscreen();
+  };
+
+  // Rychlá změna rozlišení
+  document.getElementById('quickSpecBtn').onclick = () => document.getElementById('quickSpecModal').classList.remove('hidden');
+  document.getElementById('closeQuickSpec').onclick = () => document.getElementById('quickSpecModal').classList.add('hidden');
+  document.getElementById('applyQuickSpec').onclick = () => {
+    state.selectedPresetId = document.getElementById('quickCanvasSelect').value;
+    state.fps = parseInt(document.getElementById('quickFpsSelect').value, 10);
+    const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
+    if (p) compositor.setResolution(p.width, p.height);
+    compositor.setFps(state.fps);
+    document.getElementById('canvasPresetSelect').value = state.selectedPresetId;
+    document.getElementById('fpsSelect').value = String(state.fps);
+    updateSpecLabel();
+    document.getElementById('quickSpecModal').classList.add('hidden');
+  };
+
+  // Nastavení
+  document.getElementById('canvasPresetSelect').onchange = (e) => {
+    state.selectedPresetId = e.target.value;
+    const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
+    if (p) compositor.setResolution(p.width, p.height);
+    updateSpecLabel();
+  };
+  document.getElementById('fpsSelect').onchange = (e) => {
+    state.fps = parseInt(e.target.value, 10);
+    compositor.setFps(state.fps);
+    updateSpecLabel();
+  };
+  document.getElementById('encoderSelect').onchange = (e) => { state.encoderId = e.target.value; updateEncoderHint(); };
+  document.getElementById('captureModeSelect').onchange = (e) => { state.captureMode = e.target.value; };
+  document.getElementById('bitrateInput').onchange = (e) => { state.bitrateKbps = parseInt(e.target.value, 10) || 18000; };
+  document.getElementById('containerSelect').onchange = (e) => { state.container = e.target.value; };
+  document.getElementById('micDeviceSelect').onchange = (e) => { state.micDevice = e.target.value; };
+  document.getElementById('btnPickFolder').onclick = async () => {
+    const dir = await window.kadrAPI.pickFolder();
+    if (dir) { state.outputDir = dir; document.getElementById('outputDirInput').value = dir; }
+  };
+
+  // Dual-Canvas posuvníky
+  document.getElementById('dualEnabledChk').onchange = (e) => {
+    compositor.setDualConfig({ enabled: e.target.checked });
+    document.getElementById('dualFrame').classList.toggle('hidden', !e.target.checked);
+  };
+  document.getElementById('dualRatioSlider').oninput = (e) => compositor.setDualConfig({ camRatio: parseInt(e.target.value, 10) / 100 });
+  document.getElementById('dualPanSlider').oninput = (e) => compositor.setDualConfig({ gamePanX: parseInt(e.target.value, 10) / 100 });
+
+  // Scény a Zdroje
+  document.getElementById('btnAddScene').onclick = () => {
+    compositor.addScene(`Scéna ${compositor.scenes.length + 1}`);
+    renderScenes();
+    renderSources();
+  };
+  document.getElementById('btnAddSourceMenu').onclick = () => openAddSourceModal('window');
+  document.getElementById('closeAddSourceModal').onclick = () => document.getElementById('addSourceModal').classList.add('hidden');
+  document.querySelectorAll('[data-add-type]').forEach((btn) => {
+    btn.onclick = async () => {
+      const t = btn.dataset.addType;
+      if (t === 'window' || t === 'screen') {
+        renderDesktopSourceGrid(t);
+        return;
+      }
+      document.getElementById('addSourceModal').classList.add('hidden');
+      if (t === 'webcam') await addWebcamLayer();
+      else if (t === 'image') {
+        const url = await window.kadrAPI.pickImage();
+        if (!url) return;
+        const l = compositor.createLayerDefaults('image', 'Obrázek', { width: 480, height: 270, x: 80, y: 80 });
+        compositor.getActiveScene().layers.push(l);
+        compositor.selectedLayerId = l.id;
+        compositor.attachImage(l.id, url);
+      } else if (t === 'text') {
+        const l = compositor.createLayerDefaults('text', 'Text');
+        compositor.getActiveScene().layers.push(l);
+        compositor.selectedLayerId = l.id;
+      }
+      renderSources();
+      renderLayerInspector();
+    };
+  });
+
+  // Knihovna & Zálohy
+  document.getElementById('btnRefreshAudio').onclick = async () => {
+    const data = await window.kadrAPI.getWasapiMeters();
+    const sessions = (data.sessions || []).filter((s) => s.pid > 0);
+    state.wasapiSessions = sessions;
+    if (sessions.length > 0) {
+      const gameCh = state.audioChannels[2];
+      const idx = sessions.findIndex((s) => s.pid === gameCh.pid);
+      const next = sessions[(idx + 1) % sessions.length];
+      gameCh.pid = next.pid;
+      gameCh.appName = next.name;
+      gameCh.volume = next.volume ?? 1.0;
+      gameCh.muted = !!next.muted;
+      renderAudioMixer();
+      setFooter(`WASAPI kanál Hra připojen k procesu: ${next.name} (PID ${next.pid})`);
+    } else {
+      setFooter('WASAPI: Žádná další aktivní audio aplikace nebyla nalezena.');
+    }
+  };
+  document.getElementById('btnRefreshLibrary').onclick = refreshLibrary;
+  document.getElementById('btnOpenOutputDir').onclick = () => window.kadrAPI.openFolder(state.outputDir);
+  document.getElementById('streamPlatform').onchange = (e) => {
+    if (e.target.value !== 'custom') document.getElementById('rtmpUrlInput').value = e.target.value;
+  };
+  document.getElementById('btnExportBackup').onclick = () => {
+    const blob = new Blob([JSON.stringify({ scenes: compositor.scenes }, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = 'kapture-backup.json';
+    a.click();
+  };
+  document.getElementById('btnResetDefaults').onclick = () => {
+    compositor.scenes = [
+      { id: 'scene-game', name: 'Hra + Facecam', layers: [] },
+      { id: 'scene-desktop', name: 'Pouze plocha', layers: [] },
+      { id: 'scene-intro', name: 'Úvodní obrazovka', layers: [] },
+      { id: 'scene-break', name: 'Přestávka', layers: [] },
+    ];
+    compositor.activeSceneId = 'scene-game';
+    renderScenes();
+    renderSources();
+  };
+
+  // Záznam & Stream
+  document.getElementById('btnRecord').onclick = toggleRecording;
+  document.getElementById('btnStream').onclick = toggleStreaming;
+  document.getElementById('btnStreamFromTab').onclick = toggleStreaming;
+
+  window.kadrAPI.onRecordingStats((st) => {
+    document.getElementById('recTimer').textContent = formatTime(st.elapsedSec);
+    document.getElementById('recActivityBar').style.width = `${Math.min(100, st.effectiveFps)}%`;
+  });
+  window.kadrAPI.onRecordingLog((entry) => {
+    if (entry && entry.msg && /error|failed|invalid/i.test(entry.msg)) {
+      setFooter(`FFmpeg (${entry.label}): ${entry.msg.split('\n')[0]}`);
+    }
+  });
+  window.kadrAPI.onRecordingStopped((data) => {
+    state.recording = false;
+    state.paused = false;
+    syncFrameCallback();
+    document.getElementById('mainFrameWrap').classList.remove('is-recording', 'is-paused');
+    document.getElementById('recIndicator').classList.remove('active-rec', 'paused-rec');
+    document.getElementById('btnRecord').classList.remove('active');
+    document.getElementById('btnRecordLabel').textContent = 'Spustit záznam';
+    document.getElementById('btnPauseRecord').classList.add('hidden');
+    document.getElementById('recTimer').textContent = '00:00:00';
+    document.getElementById('recActivityBar').style.width = '0%';
+    triggerHudAnimation('■ ZÁZNAM ULOŽEN', 'stop', true, false);
+    setFooter(`Záznam uložen: ${data.outputFiles[0] || ''}`);
+  });
+
+  window.kadrAPI.onHotkey((action) => {
+    if (action === 'screenshot') takeScreenshot();
+    else if (action === 'toggle-record') toggleRecording();
+    else if (action === 'toggle-pause') togglePauseRecording();
+    else if (action === 'save-replay') saveReplayHighlight();
+  });
+
+  window.kadrAPI.onStreamStats((st) => {
+    document.getElementById('liveTimer').textContent = formatTime(st.elapsedSec);
+    document.getElementById('liveActivityBar').style.width = `${Math.min(100, st.effectiveFps)}%`;
+  });
+  window.kadrAPI.onStreamStopped(() => {
+    state.streaming = false;
+    syncFrameCallback();
+    document.getElementById('liveIndicator').classList.remove('active-live');
+    document.getElementById('btnStream').classList.remove('active');
+    document.getElementById('btnStream').textContent = 'Spustit vysílání';
+    document.getElementById('btnStreamFromTab').textContent = 'Spustit živé vysílání';
+    document.getElementById('liveActivityBar').style.width = '0%';
+    setFooter('Živé vysílání ukončeno.');
+  });
+}
+
+init();
