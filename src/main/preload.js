@@ -22,6 +22,7 @@ contextBridge.exposeInMainWorld('kadrAPI', {
   openFile: (filePath) => ipcRenderer.invoke('kadr:open-file', filePath),
   writeFrame: (target, uint8Array) => ipcRenderer.send('kadr:write-frame', { target, data: uint8Array }),
   writeAudio: (source, uint8Array) => ipcRenderer.send('kadr:write-audio', { source, data: uint8Array }),
+  writeMediaChunk: (target, uint8Array) => ipcRenderer.send('kadr:write-media-chunk', { target, data: uint8Array }),
   pickFolder: () => ipcRenderer.invoke('kadr:pick-folder'),
   pickImage: () => ipcRenderer.invoke('kadr:pick-image'),
   openFolder: (folderPath) => ipcRenderer.invoke('kadr:open-folder', folderPath),

@@ -194,7 +194,19 @@ class KadrRecorder extends EventEmitter {
 
     this.outputFiles.push(mainFile, this.desktopAudioFile, this.micAudioFile);
 
-    if (mode === 'dxgi') {
+    if (mode === 'stream-webm') {
+      // Nulová CPU zátěž: přijímá GPU MediaRecorder stream z Chromium a ukládá do MKV/MP4
+      this.streamMainWebm = mainFile.replace(/\.(mkv|mp4)$/i, '.webm');
+      this.streamMainFd = fs.openSync(this.streamMainWebm, 'w');
+      this.streamMainTarget = mainFile;
+      if (dualCanvas) {
+        const dualFile = path.join(videoDir, `Kapture_${ts}_9x16_Vertical_${dualWidth}x${dualHeight}.${ext}`);
+        this.outputFiles.push(dualFile);
+        this.streamDualWebm = dualFile.replace(/\.(mkv|mp4)$/i, '.webm');
+        this.streamDualFd = fs.openSync(this.streamDualWebm, 'w');
+        this.streamDualTarget = dualFile;
+      }
+    } else if (mode === 'dxgi') {
       this.mainProcess = this._spawnDxgiProcess({
         outputFile: mainFile,
         width,
@@ -394,6 +406,18 @@ class KadrRecorder extends EventEmitter {
     }
   }
 
+  writeMediaChunk(target, chunkBuffer) {
+    if ((this.state !== 'recording' && this.state !== 'paused') || !chunkBuffer || !chunkBuffer.length) return;
+    const buf = Buffer.isBuffer(chunkBuffer) ? chunkBuffer : Buffer.from(chunkBuffer);
+    if (target === 'dual' && this.streamDualFd) {
+      fs.writeSync(this.streamDualFd, buf);
+      this.framesDual++;
+    } else if (this.streamMainFd) {
+      fs.writeSync(this.streamMainFd, buf);
+      this.framesMain++;
+    }
+  }
+
   writeAudioChunk(source, pcmInt16Buffer) {
     if (this.state !== 'recording' || !pcmInt16Buffer || !pcmInt16Buffer.length) return;
     const buf = Buffer.isBuffer(pcmInt16Buffer) ? pcmInt16Buffer : Buffer.from(pcmInt16Buffer);
@@ -531,6 +555,35 @@ class KadrRecorder extends EventEmitter {
       });
 
     await Promise.all([closeProc(this.mainProcess), closeProc(this.dualProcess)]);
+    const remuxWebm = (webmPath, targetPath) =>
+      new Promise((resolve) => {
+        if (!webmPath || !fs.existsSync(webmPath)) return resolve();
+        const { execFile } = require('child_process');
+        execFile(
+          this.ffmpegPath,
+          ['-y', '-hide_banner', '-loglevel', 'error', '-i', webmPath, '-c', 'copy', targetPath],
+          { windowsHide: true },
+          (err) => {
+            if (!err && fs.existsSync(targetPath)) {
+              try { fs.unlinkSync(webmPath); } catch {}
+            } else {
+              try { fs.renameSync(webmPath, targetPath); } catch {}
+            }
+            resolve();
+          }
+        );
+      });
+
+    if (this.streamMainFd) {
+      try { fs.closeSync(this.streamMainFd); } catch {}
+      this.streamMainFd = null;
+      await remuxWebm(this.streamMainWebm, this.streamMainTarget);
+    }
+    if (this.streamDualFd) {
+      try { fs.closeSync(this.streamDualFd); } catch {}
+      this.streamDualFd = null;
+      await remuxWebm(this.streamDualWebm, this.streamDualTarget);
+    }
     if (this.desktopWavFd) {
       try {
         this._writeWavHeader(this.desktopWavFd, this.desktopBytesWritten || 0);

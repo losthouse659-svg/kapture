@@ -202,6 +202,12 @@ ipcMain.on('kadr:write-audio', (_evt, { source, data }) => {
   }
 });
 
+ipcMain.on('kadr:write-media-chunk', (_evt, { target, data }) => {
+  if (recorder && data) {
+    recorder.writeMediaChunk(target, Buffer.from(data));
+  }
+});
+
 ipcMain.handle('kadr:start-stream', async (_evt, options) => {
   return streamer.start(options);
 });

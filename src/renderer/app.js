@@ -629,24 +629,55 @@ function triggerHudAnimation(text, variant = 'rec', withBrackets = false, withFl
 }
 
 // ── Nahrávání, Pauza, Replay Buffer, Screenshot & Vysílání ───────────────────
+let mainMediaRec = null;
+let dualMediaRec = null;
+
+function pickBestMimeType() {
+  const candidates = [
+    'video/webm;codecs=h264',
+    'video/webm;codecs=vp8',
+    'video/webm',
+  ];
+  for (const m of candidates) {
+    if (window.MediaRecorder && MediaRecorder.isTypeSupported(m)) return m;
+  }
+  return 'video/webm';
+}
+
+function startCanvasMediaRecorder(canvas, target, fps, bitrateKbps) {
+  const stream = canvas.captureStream(fps);
+  const rec = new MediaRecorder(stream, {
+    mimeType: pickBestMimeType(),
+    videoBitsPerSecond: bitrateKbps * 1000,
+  });
+  rec.ondataavailable = async (e) => {
+    if (e.data && e.data.size > 0) {
+      const buf = await e.data.arrayBuffer();
+      window.kadrAPI.writeMediaChunk(target, new Uint8Array(buf));
+    }
+  };
+  rec.start(250);
+  return rec;
+}
+
 function syncFrameCallback() {
-  if (state.recording || state.streaming || state.replayEnabled) {
-    compositor.recordDual = state.recording && compositor.dualEnabled && state.captureMode === 'composited';
+  // toBlob pipe používáme jen pro RTMP stream nebo Replay Buffer; hlavní záznam jede přes GPU MediaRecorder!
+  if (state.streaming || state.replayEnabled || (state.recording && state.captureMode === 'dxgi')) {
+    compositor.recordDual = false;
     compositor.onFrameCallback = (target, bytes) => window.kadrAPI.writeFrame(target, bytes);
     compositor.isRecording = true;
   } else {
-    compositor.isRecording = false;
+    compositor.isRecording = state.recording;
     compositor.onFrameCallback = null;
   }
 }
 
 async function toggleRecording() {
   if (!state.recording) {
-    // Okamžitá vizuální odezva + nulové zpoždění snímkování
     state.recording = true;
     state.paused = false;
-    compositor.lastRecordPush = 0;
-    syncFrameCallback();
+    const useGpuStream = state.captureMode === 'composited';
+    const effectiveMode = useGpuStream ? 'stream-webm' : 'dxgi';
 
     document.getElementById('mainFrameWrap').classList.add('is-recording');
     document.getElementById('mainFrameWrap').classList.remove('is-paused');
@@ -657,11 +688,11 @@ async function toggleRecording() {
     document.getElementById('btnPauseRecord').classList.remove('hidden', 'is-paused');
     document.getElementById('btnPauseRecord').textContent = '⏸';
     triggerHudAnimation('● RECORDING', 'rec', true, false);
-    setFooter('Recording active (F10 Stop • F11 Pause)...');
+    setFooter(`Recording at ${state.fps} FPS (F10 Stop • F11 Pause)...`);
 
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId) || { width: 1920, height: 1080 };
     await window.kadrAPI.startRecording({
-      mode: state.captureMode,
+      mode: effectiveMode,
       width: p.width,
       height: p.height,
       fps: state.fps,
@@ -669,12 +700,29 @@ async function toggleRecording() {
       bitrateKbps: state.bitrateKbps,
       container: state.container,
       outputDir: state.outputDir,
-      dualCanvas: compositor.dualEnabled && state.captureMode === 'composited',
+      dualCanvas: compositor.dualEnabled && useGpuStream,
       dualWidth: 1080,
       dualHeight: 1920,
       micDevice: state.micDevice || null,
     });
+
+    if (useGpuStream) {
+      mainMediaRec = startCanvasMediaRecorder(mainCanvas, 'main', state.fps, state.bitrateKbps);
+      if (compositor.dualEnabled) {
+        dualMediaRec = startCanvasMediaRecorder(dualCanvas, 'dual', state.fps, Math.round(state.bitrateKbps * 0.75));
+      }
+    }
+    syncFrameCallback();
   } else {
+    const stopRec = (mr) =>
+      new Promise((resolve) => {
+        if (!mr || mr.state === 'inactive') return resolve();
+        mr.onstop = () => resolve();
+        try { mr.stop(); } catch { resolve(); }
+      });
+    await Promise.all([stopRec(mainMediaRec), stopRec(dualMediaRec)]);
+    mainMediaRec = null;
+    dualMediaRec = null;
     await window.kadrAPI.stopRecording();
   }
 }
@@ -685,6 +733,8 @@ async function togglePauseRecording() {
   const recInd = document.getElementById('recIndicator');
   const wrap = document.getElementById('mainFrameWrap');
   if (!state.paused) {
+    if (mainMediaRec && mainMediaRec.state === 'recording') mainMediaRec.pause();
+    if (dualMediaRec && dualMediaRec.state === 'recording') dualMediaRec.pause();
     await window.kadrAPI.pauseRecording();
     state.paused = true;
     pauseBtn.textContent = '▶';
@@ -696,6 +746,8 @@ async function togglePauseRecording() {
     triggerHudAnimation('⏸ PAUZA', 'pause', false, false);
     setFooter('Záznam pozastaven (F11 pro pokračování).');
   } else {
+    if (mainMediaRec && mainMediaRec.state === 'paused') mainMediaRec.resume();
+    if (dualMediaRec && dualMediaRec.state === 'paused') dualMediaRec.resume();
     await window.kadrAPI.resumeRecording();
     state.paused = false;
     pauseBtn.textContent = '⏸';
