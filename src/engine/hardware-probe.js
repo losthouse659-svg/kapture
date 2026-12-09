@@ -167,11 +167,23 @@ async function listAudioProcesses() {
 }
 
 /**
- * Zkontroluje podporu DXGI ddagrab v FFmpeg.
+ * Zkontroluje podporu DXGI ddagrab v FFmpeg a najde platný output_idx (0, 1...).
  */
 async function checkDdagrabSupport(ffmpegPath) {
   const res = await runExec(ffmpegPath, ['-hide_banner', '-filters'], 4000);
   return res.stdout.includes('ddagrab');
+}
+
+async function probeBestDdagrabIndex(ffmpegPath) {
+  for (const idx of [0, 1]) {
+    const res = await runExec(
+      ffmpegPath,
+      ['-y', '-hide_banner', '-loglevel', 'error', '-f', 'lavfi', '-i', `ddagrab=output_idx=${idx}:framerate=30`, '-t', '0.1', '-f', 'null', '-'],
+      3000
+    );
+    if (res.code === 0) return idx;
+  }
+  return -1;
 }
 
 /**
@@ -179,12 +191,13 @@ async function checkDdagrabSupport(ffmpegPath) {
  */
 async function runHardwareDiagnostics() {
   const ffmpegPath = findFfmpegPath();
-  const [gpus, encoderReport, audioDevices, audioProcesses, hasDdagrab] = await Promise.all([
+  const [gpus, encoderReport, audioDevices, audioProcesses, hasDdagrab, ddagrabOutputIdx] = await Promise.all([
     detectGpus(),
     probeAllEncoders(ffmpegPath),
     listAudioDevices(ffmpegPath),
     listAudioProcesses(),
     checkDdagrabSupport(ffmpegPath),
+    probeBestDdagrabIndex(ffmpegPath),
   ]);
 
   return {
@@ -195,6 +208,7 @@ async function runHardwareDiagnostics() {
     audioDevices,
     audioProcesses,
     hasDdagrab,
+    ddagrabOutputIdx,
     timestamp: Date.now(),
   };
 }

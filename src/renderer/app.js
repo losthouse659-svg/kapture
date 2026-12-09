@@ -8,6 +8,7 @@ const state = {
   selectedPresetId: '1080p',
   fps: 60,
   encoderId: 'h264_mf',
+  ddagrabOutputIdx: -1,
   bitrateKbps: 28000,
   container: 'mkv',
   micDevice: '',
@@ -153,6 +154,7 @@ function formatTime(sec) {
 function applyDiagnostics(diag) {
   const gpuName = (diag.gpus && diag.gpus[0] && diag.gpus[0].name) || 'GPU';
   if (diag.recommendedEncoder) state.encoderId = diag.recommendedEncoder.id;
+  state.ddagrabOutputIdx = typeof diag.ddagrabOutputIdx === 'number' ? diag.ddagrabOutputIdx : -1;
 
   const encSel = document.getElementById('encoderSelect');
   encSel.innerHTML = '';
@@ -718,9 +720,8 @@ let mainMediaRec = null;
 let dualMediaRec = null;
 
 function pickBestMimeType() {
-  // Preferujeme HW H.264/AVC1 nebo rychlé VP8 před CPU-náročným VP9
+  // Preferujeme HW H.264 nebo rychlé VP8 v čistém WebM kontejneru
   const candidates = [
-    'video/x-matroska;codecs=avc1',
     'video/webm;codecs=h264',
     'video/webm;codecs=vp8',
     'video/webm;codecs=vp9',
@@ -772,6 +773,11 @@ async function toggleRecording() {
     state.paused = false;
     const useGpuStream = state.captureMode === 'composited';
     const effectiveMode = useGpuStream ? 'stream-webm' : 'dxgi';
+    const activeScene = compositor.getActiveScene();
+    const captureLayer = activeScene.layers.find((l) => l.visible && l.type === 'capture');
+    const windowTitle = captureLayer && captureLayer.sourceName && !/screen|display|obrazovka/i.test(captureLayer.sourceName)
+      ? captureLayer.sourceName
+      : null;
 
     document.getElementById('mainFrameWrap').classList.add('is-recording');
     document.getElementById('mainFrameWrap').classList.remove('is-paused');
@@ -798,6 +804,8 @@ async function toggleRecording() {
       dualWidth: 1080,
       dualHeight: 1920,
       micDevice: state.micDevice || null,
+      ddagrabOutputIdx: state.ddagrabOutputIdx,
+      windowTitle,
     });
 
     if (useGpuStream) {

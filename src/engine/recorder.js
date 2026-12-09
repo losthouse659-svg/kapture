@@ -257,28 +257,32 @@ class KadrRecorder extends EventEmitter {
     return { outputFiles: this.outputFiles };
   }
 
-  _spawnDxgiProcess({ outputFile, width, height, fps, encoderId, bitrateKbps, micDevice, audioTracks, ddagrabOutputIdx, ext }) {
+  _spawnDxgiProcess({ outputFile, width, height, fps, encoderId, bitrateKbps, micDevice, audioTracks, ddagrabOutputIdx, ext, windowTitle }) {
     const args = [
       '-y',
       '-hide_banner',
       '-loglevel', 'warning',
-      '-f', 'gdigrab',
-      '-framerate', String(fps),
-      '-draw_mouse', '1',
-      '-i', 'desktop',
-      '-vf', `scale=${width}:${height}:flags=fast_bilinear`,
     ];
 
-    if (ddagrabOutputIdx >= 0 && this.preferDdagrab) {
-      args.splice(
-        4,
-        6,
+    if (ddagrabOutputIdx >= 0) {
+      // Čisté GPU DXGI Desktop Duplication snímání v přesném konstantním FPS (CFR)
+      args.push(
         '-f', 'lavfi',
         '-i', `ddagrab=output_idx=${ddagrabOutputIdx}:framerate=${fps}:draw_mouse=1,hwdownload,format=bgra,scale=${width}:${height}:flags=lanczos`
+      );
+    } else {
+      const target = windowTitle ? `title=${windowTitle}` : 'desktop';
+      args.push(
+        '-f', 'gdigrab',
+        '-framerate', String(fps),
+        '-draw_mouse', '1',
+        '-i', target,
+        '-vf', `scale=${width}:${height}:flags=lanczos`
       );
     }
 
     const audioInputs = this._appendAudioInputs(args, micDevice, audioTracks);
+    args.push('-fps_mode', 'cfr', '-r', String(fps));
     args.push(...buildEncoderArgs(encoderId, bitrateKbps, fps));
     this._appendAudioMapping(args, audioInputs, ext);
     args.push(outputFile);
@@ -559,9 +563,10 @@ class KadrRecorder extends EventEmitter {
       new Promise((resolve) => {
         if (!webmPath || !fs.existsSync(webmPath)) return resolve();
         const { execFile } = require('child_process');
+        // Nikdy nepoužívat -fflags +genpts na VFR WebM — zachová přesnou 1:1 reálnou délku!
         execFile(
           this.ffmpegPath,
-          ['-y', '-hide_banner', '-loglevel', 'error', '-fflags', '+genpts', '-i', webmPath, '-c', 'copy', targetPath],
+          ['-y', '-hide_banner', '-loglevel', 'error', '-i', webmPath, '-c', 'copy', targetPath],
           { windowsHide: true },
           (err) => {
             if (!err && fs.existsSync(targetPath)) {

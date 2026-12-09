@@ -271,6 +271,13 @@ class KadrCompositor {
       this._renderDualCanvas(scene);
     }
 
+    // Udržuje canvas.captureStream aktivní i při statickém obraze (zabraňuje zkracování videa)
+    if (this.isRecording) {
+      this._heartbeatTick = ((this._heartbeatTick || 0) + 1) & 1;
+      ctx.fillStyle = this._heartbeatTick ? 'rgba(1,1,1,0.02)' : 'rgba(0,0,0,0.02)';
+      ctx.fillRect(W - 1, H - 1, 1, 1);
+    }
+
     // Odeslání snímku do FFmpeg při nahrávání (okamžitě od prvního snímku)
     if (this.isRecording && this.onFrameCallback) {
       const interval = 1000 / this.fps;
