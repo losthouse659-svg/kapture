@@ -885,7 +885,10 @@ async function toggleRecording() {
     document.getElementById('btnPauseRecord').classList.remove('hidden', 'is-paused');
     document.getElementById('btnPauseRecord').textContent = '⏸';
     triggerHudAnimation('● RECORDING', 'rec', true, false);
-    setFooter(`Recording at ${state.fps} FPS (F10 Stop • F11 Pause)...`);
+    const dualActive = compositor.dualEnabled && useGpuStream;
+    setFooter(dualActive
+      ? `Recording Dual-Canvas (16:9 + 9:16) @ ${state.fps} FPS (F10 Stop • F11 Pause)...`
+      : `Recording 16:9 only @ ${state.fps} FPS (F10 Stop • F11 Pause)...`);
 
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId) || { width: 1920, height: 1080 };
     await window.kadrAPI.startRecording({
@@ -1178,7 +1181,9 @@ function bindEvents() {
     state.studioMode = next;
     document.getElementById('dualFrame').classList.toggle('hidden', !next);
     document.getElementById('btnToggleDual').classList.toggle('active', next);
-    document.getElementById('btnStudioMode').classList.toggle('active', next);
+    const studioBtn = document.getElementById('btnStudioMode');
+    studioBtn.classList.toggle('active', next);
+    studioBtn.textContent = next ? 'Dual-Canvas 9:16: ON' : 'Dual-Canvas 9:16: OFF';
     document.getElementById('dualEnabledChk').checked = next;
     saveProfile();
   };

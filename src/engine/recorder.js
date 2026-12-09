@@ -177,6 +177,12 @@ class KadrRecorder extends EventEmitter {
     this.droppedFrames = 0;
     this.pausedAt = 0;
     this.pausedTotalMs = 0;
+    this.streamMainWebm = null;
+    this.streamMainFd = null;
+    this.streamMainTarget = null;
+    this.streamDualWebm = null;
+    this.streamDualFd = null;
+    this.streamDualTarget = null;
     this.startedAt = Date.now();
     this.outputFiles = [];
 
@@ -701,6 +707,12 @@ class KadrStreamer extends EventEmitter {
     }
 
     this.proc = spawn(this.ffmpegPath, args, { windowsHide: true });
+    this.streamMainWebm = null;
+    this.streamMainFd = null;
+    this.streamMainTarget = null;
+    this.streamDualWebm = null;
+    this.streamDualFd = null;
+    this.streamDualTarget = null;
     this.startedAt = Date.now();
     this.framesSent = 0;
     this.state = 'live';

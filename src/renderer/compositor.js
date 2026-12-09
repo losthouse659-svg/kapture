@@ -14,7 +14,7 @@ class KadrCompositor {
     this.height = 1080;
     this.fps = 60;
 
-    this.dualEnabled = true;
+    this.dualEnabled = false;
     this.dualWidth = 1080;
     this.dualHeight = 1920;
     this.dualCamRatio = 0.35;
