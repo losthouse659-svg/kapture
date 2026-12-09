@@ -256,6 +256,14 @@ ipcMain.handle('kadr:open-file', async (_evt, filePath) => {
   return false;
 });
 
+ipcMain.handle('kadr:delete-file', async (_evt, filePath) => {
+  if (filePath && fs.existsSync(filePath)) {
+    fs.unlinkSync(filePath);
+    return true;
+  }
+  return false;
+});
+
 ipcMain.on('kadr:quit-app', () => {
   app.quit();
 });

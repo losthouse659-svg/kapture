@@ -20,6 +20,7 @@ contextBridge.exposeInMainWorld('kadrAPI', {
   stopStream: () => ipcRenderer.invoke('kadr:stop-stream'),
   listRecordings: (folderPath) => ipcRenderer.invoke('kadr:list-recordings', folderPath),
   openFile: (filePath) => ipcRenderer.invoke('kadr:open-file', filePath),
+  deleteFile: (filePath) => ipcRenderer.invoke('kadr:delete-file', filePath),
   writeFrame: (target, uint8Array) => ipcRenderer.send('kadr:write-frame', { target, data: uint8Array }),
   writeAudio: (source, uint8Array) => ipcRenderer.send('kadr:write-audio', { source, data: uint8Array }),
   writeMediaChunk: (target, uint8Array) => ipcRenderer.send('kadr:write-media-chunk', { target, data: uint8Array }),

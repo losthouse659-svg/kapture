@@ -10,7 +10,8 @@ const state = {
   encoderId: 'h264_mf',
   ddagrabOutputIdx: -1,
   bitrateKbps: 28000,
-  container: 'mkv',
+  container: 'mp4',
+  audioFormat: 'wav',
   micDevice: '',
   outputDir: '',
   captureMode: 'composited',
@@ -73,6 +74,7 @@ function saveProfile() {
       fps: state.fps,
       bitrateKbps: state.bitrateKbps,
       container: state.container,
+      audioFormat: state.audioFormat,
       captureMode: state.captureMode,
       dualEnabled: compositor.dualEnabled,
       dualCamRatio: compositor.dualCamRatio,
@@ -102,6 +104,7 @@ function loadSavedProfile() {
     }
     if (data.bitrateKbps) state.bitrateKbps = data.bitrateKbps;
     if (data.container) state.container = data.container;
+    if (data.audioFormat) state.audioFormat = data.audioFormat;
     if (data.captureMode) state.captureMode = data.captureMode;
     if (typeof data.dualEnabled === 'boolean') {
       compositor.setDualConfig({
@@ -109,6 +112,8 @@ function loadSavedProfile() {
         camRatio: data.dualCamRatio ?? 0.35,
         gamePanX: data.dualGamePanX ?? 0.5,
       });
+    } else {
+      compositor.setDualConfig({ enabled: false });
     }
     if (Array.isArray(data.scenes) && data.scenes.length > 0) {
       compositor.scenes = data.scenes;
@@ -705,9 +710,17 @@ async function refreshLibrary() {
     item.innerHTML = `
       <div class="lib-name">${f.name}</div>
       <div class="lib-meta">${f.sizeMB} MB</div>
-      <button class="ctrl-btn btn-matte">▶ Přehrát</button>
+      <div style="display:flex;gap:6px;">
+        <button class="ctrl-btn btn-matte" data-play="1" style="flex:1;">▶ Play</button>
+        <button class="ctrl-btn btn-rec" data-del="1" style="width:40px;" title="Delete file">🗑</button>
+      </div>
     `;
-    item.querySelector('button').onclick = () => window.kadrAPI.openFile(f.path);
+    item.querySelector('[data-play]').onclick = () => window.kadrAPI.openFile(f.path);
+    item.querySelector('[data-del]').onclick = async () => {
+      await window.kadrAPI.deleteFile(f.path);
+      refreshLibrary();
+      setFooter(`Deleted: ${f.name}`);
+    };
     grid.appendChild(item);
   }
 }
@@ -883,6 +896,7 @@ async function toggleRecording() {
       encoderId: state.encoderId,
       bitrateKbps: state.bitrateKbps,
       container: state.container,
+      audioFormat: state.audioFormat,
       outputDir: state.outputDir,
       dualCanvas: compositor.dualEnabled && useGpuStream,
       dualWidth: 1080,
@@ -1157,18 +1171,20 @@ function bindEvents() {
   document.getElementById('btnProfile').onclick = () => switchTab('settings');
   document.getElementById('btnToggleInspector').onclick = () => switchTab('scenes');
 
-  // Dual-Canvas / Studio Mód
-  const toggleDual = () => {
-    const next = !compositor.dualEnabled;
+  // Dual-Canvas / Studio Mód — jednotná synchronizace všech přepínačů
+  const setDualEnabled = (enabled) => {
+    const next = !!enabled;
     compositor.setDualConfig({ enabled: next });
     state.studioMode = next;
     document.getElementById('dualFrame').classList.toggle('hidden', !next);
     document.getElementById('btnToggleDual').classList.toggle('active', next);
     document.getElementById('btnStudioMode').classList.toggle('active', next);
     document.getElementById('dualEnabledChk').checked = next;
+    saveProfile();
   };
-  document.getElementById('btnToggleDual').onclick = toggleDual;
-  document.getElementById('btnStudioMode').onclick = toggleDual;
+  setDualEnabled(compositor.dualEnabled);
+  document.getElementById('btnToggleDual').onclick = () => setDualEnabled(!compositor.dualEnabled);
+  document.getElementById('btnStudioMode').onclick = () => setDualEnabled(!compositor.dualEnabled);
 
   document.getElementById('btnScreenshot').onclick = takeScreenshot;
   document.getElementById('btnPauseRecord').onclick = togglePauseRecording;
@@ -1222,7 +1238,10 @@ function bindEvents() {
   document.getElementById('encoderSelect').onchange = (e) => { state.encoderId = e.target.value; updateEncoderHint(); };
   document.getElementById('captureModeSelect').onchange = (e) => { state.captureMode = e.target.value; };
   document.getElementById('bitrateInput').onchange = (e) => { state.bitrateKbps = parseInt(e.target.value, 10) || 18000; };
-  document.getElementById('containerSelect').onchange = (e) => { state.container = e.target.value; };
+  document.getElementById('containerSelect').value = state.container;
+  document.getElementById('containerSelect').onchange = (e) => { state.container = e.target.value; saveProfile(); };
+  document.getElementById('audioFormatSelect').value = state.audioFormat;
+  document.getElementById('audioFormatSelect').onchange = (e) => { state.audioFormat = e.target.value; saveProfile(); };
   document.getElementById('micDeviceSelect').onchange = (e) => { state.micDevice = e.target.value; };
   document.getElementById('btnPickFolder').onclick = async () => {
     const dir = await window.kadrAPI.pickFolder();
@@ -1231,8 +1250,7 @@ function bindEvents() {
 
   // Dual-Canvas posuvníky
   document.getElementById('dualEnabledChk').onchange = (e) => {
-    compositor.setDualConfig({ enabled: e.target.checked });
-    document.getElementById('dualFrame').classList.toggle('hidden', !e.target.checked);
+    setDualEnabled(e.target.checked);
   };
   document.getElementById('dualRatioSlider').oninput = (e) => compositor.setDualConfig({ camRatio: parseInt(e.target.value, 10) / 100 });
   document.getElementById('dualPanSlider').oninput = (e) => compositor.setDualConfig({ gamePanX: parseInt(e.target.value, 10) / 100 });

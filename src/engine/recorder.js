@@ -151,6 +151,7 @@ class KadrRecorder extends EventEmitter {
       encoderId = 'h264_mf',
       bitrateKbps = 18000,
       container = 'mkv',
+      audioFormat = 'wav',
       outputDir = this.getDefaultOutputDir(),
       dualCanvas = false,
       dualWidth = 1080,
@@ -166,6 +167,11 @@ class KadrRecorder extends EventEmitter {
     this.ensureSubfolders(outputDir);
 
     this.mode = mode;
+    this.audioFormat = audioFormat;
+    this.container = container === 'mp4' ? 'mp4' : 'mkv';
+    this.bitrateKbps = bitrateKbps;
+    this.encoderId = encoderId;
+    this.fps = fps;
     this.framesMain = 0;
     this.framesDual = 0;
     this.droppedFrames = 0;
@@ -563,10 +569,14 @@ class KadrRecorder extends EventEmitter {
       new Promise((resolve) => {
         if (!webmPath || !fs.existsSync(webmPath)) return resolve();
         const { execFile } = require('child_process');
-        // Nikdy nepoužívat -fflags +genpts na VFR WebM — zachová přesnou 1:1 reálnou délku!
+        const isMp4 = /\.mp4$/i.test(targetPath);
+        // Pro MP4 převedeme VP8/WebM přes HW enkodér na H.264 MP4; pro MKV zachováme bezztrátový -c copy
+        const args = isMp4
+          ? ['-y', '-hide_banner', '-loglevel', 'error', '-i', webmPath, ...buildEncoderArgs(this.encoderId || 'h264_mf', this.bitrateKbps || 28000, this.fps || 60), '-movflags', '+faststart', targetPath]
+          : ['-y', '-hide_banner', '-loglevel', 'error', '-i', webmPath, '-c', 'copy', targetPath];
         execFile(
           this.ffmpegPath,
-          ['-y', '-hide_banner', '-loglevel', 'error', '-i', webmPath, '-c', 'copy', targetPath],
+          args,
           { windowsHide: true },
           (err) => {
             if (!err && fs.existsSync(targetPath)) {
@@ -575,6 +585,28 @@ class KadrRecorder extends EventEmitter {
               try { fs.renameSync(webmPath, targetPath); } catch {}
             }
             resolve();
+          }
+        );
+      });
+
+    const convertWavToMp3 = (wavPath) =>
+      new Promise((resolve) => {
+        if (this.audioFormat !== 'mp3' || !wavPath || !fs.existsSync(wavPath)) return resolve(wavPath);
+        const mp3Path = wavPath.replace(/\.wav$/i, '.mp3');
+        const { execFile } = require('child_process');
+        execFile(
+          this.ffmpegPath,
+          ['-y', '-hide_banner', '-loglevel', 'error', '-i', wavPath, '-c:a', 'libmp3lame', '-b:a', '320k', mp3Path],
+          { windowsHide: true },
+          (err) => {
+            if (!err && fs.existsSync(mp3Path)) {
+              try { fs.unlinkSync(wavPath); } catch {}
+              const idx = this.outputFiles.indexOf(wavPath);
+              if (idx >= 0) this.outputFiles[idx] = mp3Path;
+              resolve(mp3Path);
+            } else {
+              resolve(wavPath);
+            }
           }
         );
       });
@@ -595,6 +627,7 @@ class KadrRecorder extends EventEmitter {
         fs.closeSync(this.desktopWavFd);
       } catch {}
       this.desktopWavFd = null;
+      await convertWavToMp3(this.desktopAudioFile);
     }
     if (this.micWavFd) {
       try {
@@ -602,6 +635,7 @@ class KadrRecorder extends EventEmitter {
         fs.closeSync(this.micWavFd);
       } catch {}
       this.micWavFd = null;
+      await convertWavToMp3(this.micAudioFile);
     }
     this.mainProcess = null;
     this.dualProcess = null;

@@ -258,7 +258,7 @@
           <h4>Dual-Canvas (16:9 + 9:16 Simultaneously)</h4>
           <label class="toggle-row">
             <span>Enable simultaneous 9:16 vertical recording (TikTok / Reels)</span>
-            <input type="checkbox" id="dualEnabledChk" checked />
+            <input type="checkbox" id="dualEnabledChk" />
           </label>
           <div class="prop-row"><span>Cam / Game Split Ratio</span><input type="range" id="dualRatioSlider" min="20" max="55" value="35" /></div>
           <div class="prop-row"><span>Horizontal Game Pan (X)</span><input type="range" id="dualPanSlider" min="0" max="100" value="50" /></div>
@@ -297,10 +297,17 @@
           <input type="number" id="bitrateInput" class="dark-input tabular" value="18000" min="2000" max="120000" step="1000" />
         </div>
         <div class="field">
-          <label>Container Format (Multi-Track)</label>
+          <label>Video Format</label>
           <select id="containerSelect" class="dark-select">
-            <option value="mkv">MKV (Multi-Track Audio)</option>
-            <option value="mp4">MP4 (Standard)</option>
+            <option value="mp4">MP4 (Universal H.264)</option>
+            <option value="mkv">MKV (Fast Zero-Reencode)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>Audio Format (Desktop & Mic)</label>
+          <select id="audioFormatSelect" class="dark-select">
+            <option value="wav">WAV (Lossless 48 kHz)</option>
+            <option value="mp3">MP3 (320 kbps Compact)</option>
           </select>
         </div>
         <div class="field">
