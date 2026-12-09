@@ -71,6 +71,20 @@
           <span class="dual-tag">9:16 TIKTOK / REELS</span>
           <canvas id="dualCanvas" width="1080" height="1920"></canvas>
         </div>
+        <!-- Live Stream Chat Panel -->
+        <div class="chat-dock hidden" id="liveChatPanel">
+          <div class="chat-header">
+            <span>💬 Live Stream Chat</span>
+            <button class="mini-act-btn" id="btnCloseChat" title="Hide Chat">✕</button>
+          </div>
+          <div class="chat-connect-row">
+            <input type="text" id="chatChannelInput" class="dark-input" placeholder="Twitch channel..." style="flex:1;padding:4px 8px;font-size:12px;" />
+            <button id="btnConnectChat" class="subtle-pill-btn">Connect</button>
+          </div>
+          <div id="chatMessages" class="chat-messages">
+            <div class="chat-sys">Enter a Twitch channel name and click Connect to view live chat while streaming.</div>
+          </div>
+        </div>
       </div>
 
       <!-- Spodní stavová lišta uvnitř karty náhledu -->
@@ -95,7 +109,10 @@
         </button>
 
         <div class="preview-tools">
-          <button class="ghost-icon-btn" id="btnScreenshot" title="Okamžitý Screenshot (F9)">
+          <button class="ghost-icon-btn" id="btnToggleChat" title="Show / Hide Live Stream Chat">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          </button>
+          <button class="ghost-icon-btn" id="btnScreenshot" title="Instant Screenshot (F9)">
             <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z"/><circle cx="12" cy="13" r="4"/></svg>
           </button>
           <button class="ghost-icon-btn" id="btnToggleInspector" title="Ořez, Chroma Key & AI Pozadí">
@@ -117,7 +134,10 @@
       <div class="bento-card dock-card">
         <div class="dock-header">
           <h3>Scenes</h3>
-          <button class="round-add-btn" id="btnAddScene" title="Add Scene">+</button>
+          <div style="display:flex;gap:4px;align-items:center;">
+            <button class="subtle-pill-btn" id="btnSceneTemplate" title="Insert Scene Template">+ Template</button>
+            <button class="round-add-btn" id="btnAddScene" title="Add Scene">+</button>
+          </div>
         </div>
         <div class="dock-list" id="scenesList"></div>
       </div>
@@ -188,36 +208,24 @@
     </section>
   </div>
 
-  <!-- TAB: Stream (RTMP Live Stream) -->
+  <!-- TAB: Stream (Multi-Platform RTMP Live Stream) -->
   <div id="view-stream" class="subpage hidden">
     <div class="bento-card subpage-card">
-      <h2>Live Streaming (RTMP)</h2>
-      <p class="sub-desc">Direct hardware-encoded streaming to Twitch, YouTube Live, Kick, or custom RTMP servers.</p>
-      <div class="form-grid">
-        <div class="field">
-          <label>Platform</label>
-          <select id="streamPlatform" class="dark-select">
-            <option value="rtmp://live.twitch.tv/app">Twitch (Ingest)</option>
-            <option value="rtmp://a.rtmp.youtube.com/live2">YouTube Live</option>
-            <option value="rtmps://fa723fc1b171.global-contribute.live-video.net/app">Kick</option>
-            <option value="custom">Custom RTMP Server</option>
-          </select>
-        </div>
-        <div class="field">
-          <label>RTMP Server URL</label>
-          <input type="text" id="rtmpUrlInput" class="dark-input" value="rtmp://live.twitch.tv/app" />
-        </div>
-        <div class="field">
-          <label>Stream Key</label>
-          <input type="password" id="streamKeyInput" class="dark-input" placeholder="live_xxxxxxxxxxxx" />
-        </div>
+      <h2>Multi-Platform Live Streaming (RTMP)</h2>
+      <p class="sub-desc">Stream simultaneously to Twitch, YouTube Live, Kick, and custom RTMP servers using a single hardware encode.</p>
+      <div id="streamTargetsList" class="targets-grid"></div>
+      <div class="form-grid" style="margin-top:10px;">
         <div class="field">
           <label>Stream Bitrate (kbps)</label>
           <input type="number" id="streamBitrateInput" class="dark-input tabular" value="6000" min="1500" max="25000" step="500" />
         </div>
+        <div class="field">
+          <label>Twitch Live Chat Channel (Optional)</label>
+          <input type="text" id="streamChatChannel" class="dark-input" placeholder="e.g. ninja" />
+        </div>
       </div>
       <div class="subpage-actions">
-        <button id="btnStreamFromTab" class="ctrl-btn btn-live" style="width:220px;">Start Live Stream</button>
+        <button id="btnStreamFromTab" class="ctrl-btn btn-live" style="width:240px;">Start Multi-Stream</button>
       </div>
     </div>
   </div>

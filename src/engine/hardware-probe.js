@@ -214,10 +214,13 @@ async function runHardwareDiagnostics() {
 }
 
 function getWasapiMeterPath() {
+  const resPath = process.resourcesPath ? path.join(process.resourcesPath, 'wasapi-meter.exe') : '';
+  if (resPath && fs.existsSync(resPath) && !resPath.includes('app.asar')) return resPath;
+  const assetsPath = path.join(__dirname, '..', '..', 'assets', 'wasapi-meter.exe');
+  if (fs.existsSync(assetsPath) && !assetsPath.includes('app.asar')) return assetsPath;
   const devPath = path.join(__dirname, 'wasapi-meter.exe');
-  const unpackedPath = devPath.replace('app.asar', 'app.asar.unpacked');
-  if (fs.existsSync(unpackedPath)) return unpackedPath;
-  return devPath;
+  if (fs.existsSync(devPath) && !devPath.includes('app.asar')) return devPath;
+  return null;
 }
 
 let wasapiDaemon = null;
@@ -226,23 +229,30 @@ let latestWasapiData = { masterPeak: 0, sessions: [] };
 function ensureWasapiDaemon() {
   if (wasapiDaemon && !wasapiDaemon.killed) return;
   const exe = getWasapiMeterPath();
-  if (!fs.existsSync(exe)) return;
-  wasapiDaemon = spawn(exe, ['daemon'], { windowsHide: true });
-  let buf = '';
-  wasapiDaemon.stdout.on('data', (chunk) => {
-    buf += chunk.toString();
-    const lines = buf.split(/\r?\n/);
-    buf = lines.pop() || '';
-    for (const line of lines) {
-      if (!line.trim()) continue;
-      try {
-        latestWasapiData = JSON.parse(line);
-      } catch {}
-    }
-  });
-  wasapiDaemon.on('close', () => {
+  if (!exe) return;
+  try {
+    wasapiDaemon = spawn(exe, ['daemon'], { windowsHide: true });
+    let buf = '';
+    wasapiDaemon.stdout.on('data', (chunk) => {
+      buf += chunk.toString();
+      const lines = buf.split(/\r?\n/);
+      buf = lines.pop() || '';
+      for (const line of lines) {
+        if (!line.trim()) continue;
+        try {
+          latestWasapiData = JSON.parse(line);
+        } catch {}
+      }
+    });
+    wasapiDaemon.on('error', () => {
+      wasapiDaemon = null;
+    });
+    wasapiDaemon.on('close', () => {
+      wasapiDaemon = null;
+    });
+  } catch {
     wasapiDaemon = null;
-  });
+  }
 }
 
 async function getWasapiMeters() {

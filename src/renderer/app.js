@@ -26,6 +26,13 @@ const state = {
     { id: 'game', name: 'Game (Auto WASAPI)', volume: 0.88, muted: false, level: 0, pid: null, appName: null },
   ],
   wasapiSessions: [],
+  streamTargets: [
+    { id: 'twitch', name: 'Twitch', rtmpUrl: 'rtmp://live.twitch.tv/app', streamKey: '', enabled: true },
+    { id: 'youtube', name: 'YouTube Live', rtmpUrl: 'rtmp://a.rtmp.youtube.com/live2', streamKey: '', enabled: false },
+    { id: 'kick', name: 'Kick', rtmpUrl: 'rtmps://fa723fc1b171.global-contribute.live-video.net/app', streamKey: '', enabled: false },
+    { id: 'custom', name: 'Custom RTMP', rtmpUrl: '', streamKey: '', enabled: false },
+  ],
+  chatChannel: '',
 };
 
 const mainCanvas = document.getElementById('mainCanvas');
@@ -43,6 +50,7 @@ async function init() {
   renderSources();
   renderAudioMixer();
   renderLayerInspector();
+  renderStreamTargets();
   bindEvents();
   compositor.startLoop();
   restoreMediaSources();
@@ -72,6 +80,8 @@ function saveProfile() {
       activeSceneId: compositor.activeSceneId,
       scenes: compositor.scenes,
       audioChannels: state.audioChannels.map((c) => ({ id: c.id, volume: c.volume, muted: c.muted })),
+      streamTargets: state.streamTargets,
+      chatChannel: state.chatChannel,
     };
     localStorage.setItem('kapture_profile_v1', JSON.stringify(payload));
   } catch {
@@ -113,6 +123,10 @@ function loadSavedProfile() {
         }
       }
     }
+    if (Array.isArray(data.streamTargets) && data.streamTargets.length > 0) {
+      state.streamTargets = data.streamTargets;
+    }
+    if (data.chatChannel) state.chatChannel = data.chatChannel;
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId);
     if (p) compositor.setResolution(p.width, p.height);
   } catch {
@@ -226,7 +240,7 @@ function updateSpecLabel() {
   document.getElementById('outputSpecLabel').textContent = label;
 }
 
-// ── Scény & Zdroje ───────────────────────────────────────────────────────────
+// ── Scény & Zdroje (včetně duplikování, přejmenování a šablon) ────────────────
 function renderScenes() {
   const list = document.getElementById('scenesList');
   list.innerHTML = '';
@@ -236,21 +250,74 @@ function renderScenes() {
     row.innerHTML = `
       <span class="dock-item-name">${s.name}</span>
       <div class="hover-actions">
-        ${compositor.scenes.length > 1 ? '<button class="mini-act-btn" data-del="1">✕</button>' : ''}
+        <button class="mini-act-btn" data-act="dup" title="Duplicate Scene">⧉</button>
+        <button class="mini-act-btn" data-act="ren" title="Rename Scene">✎</button>
+        ${compositor.scenes.length > 1 ? '<button class="mini-act-btn" data-act="del" title="Delete">✕</button>' : ''}
       </div>
     `;
     row.onclick = (e) => {
-      if (e.target.dataset.del) compositor.deleteScene(s.id);
-      else {
+      const act = e.target.dataset.act;
+      if (act === 'del') {
+        compositor.deleteScene(s.id);
+      } else if (act === 'dup') {
+        const copy = JSON.parse(JSON.stringify(s));
+        copy.id = `scene-${Date.now()}`;
+        copy.name = `${s.name} (Copy)`;
+        compositor.scenes.push(copy);
+        compositor.activeSceneId = copy.id;
+      } else if (act === 'ren') {
+        const nextName = prompt('Scene name:', s.name);
+        if (nextName && nextName.trim()) s.name = nextName.trim();
+      } else {
         compositor.activeSceneId = s.id;
         compositor.selectedLayerId = null;
       }
       renderScenes();
       renderSources();
       renderLayerInspector();
+      saveProfile();
     };
     list.appendChild(row);
   }
+}
+
+let templateCursor = 0;
+function insertSceneTemplate() {
+  const templates = [
+    () => {
+      const id = compositor.addScene('🎮 Gaming + Facecam + Chat');
+      const s = compositor.getActiveScene();
+      s.layers.push(
+        compositor.createLayerDefaults('webcam', 'Webcam', { x: 1410, y: 690, width: 450, height: 320, borderRadius: 24 }),
+        compositor.createLayerDefaults('text', 'Stream Title', { x: 50, y: 40, width: 520, height: 80, text: 'LIVE • KAPTURE STUDIO', fontSize: 38, fontColor: '#E87A45' })
+      );
+      return id;
+    },
+    () => {
+      const id = compositor.addScene('🎙 Just Chatting');
+      const s = compositor.getActiveScene();
+      s.layers.push(
+        compositor.createLayerDefaults('webcam', 'Full Webcam', { x: 160, y: 90, width: 1600, height: 900, borderRadius: 28 }),
+        compositor.createLayerDefaults('text', 'Chatting Banner', { x: 80, y: 960, width: 700, height: 80, text: 'JUST CHATTING • ASK ANYTHING', fontSize: 36, fontColor: '#ECEEF2' })
+      );
+      return id;
+    },
+    () => {
+      const id = compositor.addScene('⏳ Starting Soon');
+      const s = compositor.getActiveScene();
+      s.layers.push(
+        compositor.createLayerDefaults('text', 'Starting Soon Text', { x: 460, y: 460, width: 1000, height: 140, text: 'STREAM STARTING SOON...', fontSize: 64, fontColor: '#E87A45' })
+      );
+      return id;
+    },
+  ];
+  templates[templateCursor % templates.length]();
+  templateCursor++;
+  renderScenes();
+  renderSources();
+  renderLayerInspector();
+  restoreMediaSources();
+  saveProfile();
 }
 
 function renderSources() {
@@ -570,21 +637,38 @@ function renderLayerInspector() {
 
   host.innerHTML = `
     <h4>${layer.name}</h4>
-    <div class="prop-row"><span>Průhlednost</span><input type="range" data-prop="opacity" min="0.1" max="1" step="0.05" value="${layer.opacity}"></div>
-    <div class="prop-row"><span>Zaoblené rohy</span><input type="range" data-prop="borderRadius" min="0" max="120" step="2" value="${layer.borderRadius}"></div>
-    <div class="prop-row"><span>Stín (Blur)</span><input type="range" data-prop="shadowBlur" min="0" max="60" step="2" value="${layer.shadowBlur}"></div>
-    <div class="prop-row"><span>Ořez (Nahoře / Dole %)</span>
+    <div class="prop-row"><span>Position (X / Y)</span>
+      <div><input type="number" data-prop="x" value="${layer.x}" class="dark-input" style="width:68px">
+      <input type="number" data-prop="y" value="${layer.y}" class="dark-input" style="width:68px"></div>
+    </div>
+    <div class="prop-row"><span>Size (W / H)</span>
+      <div><input type="number" data-prop="width" min="40" value="${layer.width}" class="dark-input" style="width:68px">
+      <input type="number" data-prop="height" min="40" value="${layer.height}" class="dark-input" style="width:68px"></div>
+    </div>
+    <div class="prop-row"><span>Opacity</span><input type="range" data-prop="opacity" min="0.1" max="1" step="0.05" value="${layer.opacity}"></div>
+    <div class="prop-row"><span>Rounded Corners</span><input type="range" data-prop="borderRadius" min="0" max="120" step="2" value="${layer.borderRadius}"></div>
+    <div class="prop-row"><span>Drop Shadow (Blur)</span><input type="range" data-prop="shadowBlur" min="0" max="60" step="2" value="${layer.shadowBlur}"></div>
+    <div class="prop-row"><span>Crop (Top / Bottom %)</span>
       <div><input type="number" data-prop="cropTop" min="0" max="45" value="${layer.cropTop}" class="dark-input" style="width:56px">
       <input type="number" data-prop="cropBottom" min="0" max="45" value="${layer.cropBottom}" class="dark-input" style="width:56px"></div>
     </div>
-    <div class="prop-row"><span>Chroma Key (Zelené plátno)</span><input type="checkbox" data-prop="chromaEnabled" ${layer.chromaEnabled ? 'checked' : ''}></div>
-    <div class="prop-row"><span>AI Pozadí webkamery</span>
+    <div class="prop-row"><span>Crop (Left / Right %)</span>
+      <div><input type="number" data-prop="cropLeft" min="0" max="45" value="${layer.cropLeft}" class="dark-input" style="width:56px">
+      <input type="number" data-prop="cropRight" min="0" max="45" value="${layer.cropRight}" class="dark-input" style="width:56px"></div>
+    </div>
+    <div class="prop-row"><span>Chroma Key (Green Screen)</span><input type="checkbox" data-prop="chromaEnabled" ${layer.chromaEnabled ? 'checked' : ''}></div>
+    <div class="prop-row"><span>Key Color / Tolerance</span>
+      <div><input type="color" data-prop="chromaColor" value="${layer.chromaColor}">
+      <input type="range" data-prop="chromaSimilarity" min="0.05" max="0.6" step="0.01" value="${layer.chromaSimilarity}" style="width:90px"></div>
+    </div>
+    <div class="prop-row"><span>AI Webcam Background</span>
       <select data-prop="aiBgMode" class="dark-select">
-        <option value="none" ${layer.aiBgMode === 'none' ? 'selected' : ''}>Vypnuto</option>
-        <option value="remove" ${layer.aiBgMode === 'remove' ? 'selected' : ''}>Odstranit pozadí</option>
-        <option value="blur" ${layer.aiBgMode === 'blur' ? 'selected' : ''}>Rozostřit pozadí</option>
+        <option value="none" ${layer.aiBgMode === 'none' ? 'selected' : ''}>Off</option>
+        <option value="remove" ${layer.aiBgMode === 'remove' ? 'selected' : ''}>Remove Background</option>
+        <option value="blur" ${layer.aiBgMode === 'blur' ? 'selected' : ''}>Blur Background</option>
       </select>
     </div>
+    ${layer.type === 'text' ? `<div class="prop-row"><span>Text Content</span><input type="text" data-prop="text" value="${layer.text}" class="dark-input" style="width:160px"></div>` : ''}
   `;
 
   host.querySelectorAll('[data-prop]').forEach((el) => {
@@ -906,19 +990,117 @@ function takeScreenshot() {
   }, 'image/png');
 }
 
+// ── Multi-Platform Streaming & Live Stream Chat (Twitch IRC) ─────────────────
+function renderStreamTargets() {
+  const host = document.getElementById('streamTargetsList');
+  if (!host) return;
+  host.innerHTML = '';
+  for (const t of state.streamTargets) {
+    const card = document.createElement('div');
+    card.className = `target-card ${t.enabled ? 'enabled' : ''}`;
+    card.innerHTML = `
+      <div class="target-head">
+        <span>${t.name}</span>
+        <input type="checkbox" data-enable="${t.id}" ${t.enabled ? 'checked' : ''}>
+      </div>
+      <input type="text" data-url="${t.id}" value="${t.rtmpUrl}" placeholder="rtmp://..." class="dark-input" ${t.id !== 'custom' ? 'readonly' : ''}>
+      <input type="password" data-key="${t.id}" value="${t.streamKey}" placeholder="Stream Key" class="dark-input">
+    `;
+    card.querySelector('[data-enable]').onchange = (e) => {
+      t.enabled = e.target.checked;
+      card.classList.toggle('enabled', t.enabled);
+      saveProfile();
+    };
+    card.querySelector('[data-url]').oninput = (e) => {
+      t.rtmpUrl = e.target.value.trim();
+      saveProfile();
+    };
+    card.querySelector('[data-key]').oninput = (e) => {
+      t.streamKey = e.target.value.trim();
+      saveProfile();
+    };
+    host.appendChild(card);
+  }
+  const chatIn = document.getElementById('streamChatChannel');
+  if (chatIn && state.chatChannel) chatIn.value = state.chatChannel;
+  const sideChatIn = document.getElementById('chatChannelInput');
+  if (sideChatIn && state.chatChannel) sideChatIn.value = state.chatChannel;
+}
+
+let chatWs = null;
+function appendChatLine(user, msg, color = '#E87A45', isSys = false) {
+  const box = document.getElementById('chatMessages');
+  if (!box) return;
+  const row = document.createElement('div');
+  row.className = isSys ? 'chat-sys' : 'chat-msg';
+  if (isSys) {
+    row.textContent = msg;
+  } else {
+    const uSpan = document.createElement('span');
+    uSpan.className = 'chat-user';
+    uSpan.style.color = color;
+    uSpan.textContent = `${user}:`;
+    const mSpan = document.createElement('span');
+    mSpan.textContent = msg;
+    row.append(uSpan, mSpan);
+  }
+  box.appendChild(row);
+  while (box.children.length > 120) box.removeChild(box.firstChild);
+  box.scrollTop = box.scrollHeight;
+}
+
+function connectTwitchChat(channel) {
+  const clean = (channel || '').trim().replace(/^#/, '').toLowerCase();
+  if (!clean) return;
+  state.chatChannel = clean;
+  saveProfile();
+  if (chatWs) {
+    try { chatWs.close(); } catch {}
+    chatWs = null;
+  }
+  document.getElementById('chatMessages').innerHTML = '';
+  appendChatLine('', `Connecting to #${clean}...`, '#8A8D96', true);
+
+  const ws = new WebSocket('wss://irc-ws.chat.twitch.tv:443');
+  chatWs = ws;
+  const colors = ['#E87A45', '#4A90E2', '#3E8E63', '#D49A3A', '#A855F7'];
+  ws.onopen = () => {
+    ws.send('CAP REQ :twitch.tv/tags');
+    ws.send('PASS SCHMOOPIIE');
+    ws.send(`NICK justinfan${Math.floor(10000 + Math.random() * 80000)}`);
+    ws.send(`JOIN #${clean}`);
+    appendChatLine('', `Connected to #${clean} live chat!`, '#3E8E63', true);
+  };
+  ws.onmessage = (ev) => {
+    for (const line of ev.data.split('\r\n')) {
+      if (!line) continue;
+      if (line.startsWith('PING')) {
+        ws.send('PONG :tmi.twitch.tv');
+        continue;
+      }
+      const match = line.match(/:([^!]+)![^ ]+ PRIVMSG #[^ ]+ :(.*)$/);
+      if (match) {
+        const user = match[1];
+        const text = match[2];
+        const col = colors[user.length % colors.length];
+        appendChatLine(user, text, col, false);
+      }
+    }
+  };
+  ws.onerror = () => appendChatLine('', 'Chat connection error.', '#D9534F', true);
+}
+
 async function toggleStreaming() {
   if (!state.streaming) {
-    const rtmpUrl = document.getElementById('rtmpUrlInput').value.trim();
-    const streamKey = document.getElementById('streamKeyInput').value.trim();
-    if (!streamKey) {
+    const active = state.streamTargets.filter((t) => t.enabled && t.rtmpUrl && t.streamKey);
+    if (active.length === 0) {
       switchTab('stream');
-      setFooter('Zadej prosím Stream Key v záložce Vysílat.');
+      setFooter('Enable at least one platform and enter its Stream Key.');
       return;
     }
     const p = state.presets.canvasPresets.find((x) => x.id === state.selectedPresetId) || { width: 1920, height: 1080 };
     await window.kadrAPI.startStream({
-      rtmpUrl,
-      streamKey,
+      targets: active,
       width: p.width,
       height: p.height,
       fps: state.fps,
@@ -930,9 +1112,15 @@ async function toggleStreaming() {
     syncFrameCallback();
     document.getElementById('liveIndicator').classList.add('active-live');
     document.getElementById('btnStream').classList.add('active');
-    document.getElementById('btnStream').textContent = 'Zastavit vysílání';
-    document.getElementById('btnStreamFromTab').textContent = 'Zastavit vysílání';
-    setFooter(`Živé vysílání aktivní (${rtmpUrl})`);
+    document.getElementById('btnStream').textContent = 'Stop Streaming';
+    document.getElementById('btnStreamFromTab').textContent = 'Stop Multi-Stream';
+    const names = active.map((t) => t.name).join(' + ');
+    setFooter(`LIVE on ${names}`);
+
+    if (state.chatChannel) {
+      document.getElementById('liveChatPanel').classList.remove('hidden');
+      connectTwitchChat(state.chatChannel);
+    }
   } else {
     await window.kadrAPI.stopStream();
   }
@@ -1084,6 +1272,22 @@ function bindEvents() {
     };
   });
 
+  document.getElementById('btnSceneTemplate').onclick = insertSceneTemplate;
+  document.getElementById('btnToggleChat').onclick = () => {
+    document.getElementById('liveChatPanel').classList.toggle('hidden');
+  };
+  document.getElementById('btnCloseChat').onclick = () => {
+    document.getElementById('liveChatPanel').classList.add('hidden');
+  };
+  document.getElementById('btnConnectChat').onclick = () => {
+    connectTwitchChat(document.getElementById('chatChannelInput').value);
+  };
+  document.getElementById('streamChatChannel').oninput = (e) => {
+    state.chatChannel = e.target.value.trim();
+    document.getElementById('chatChannelInput').value = state.chatChannel;
+    saveProfile();
+  };
+
   // Knihovna & Zálohy
   document.getElementById('btnRefreshAudio').onclick = async () => {
     const data = await window.kadrAPI.getWasapiMeters();
@@ -1105,9 +1309,6 @@ function bindEvents() {
   };
   document.getElementById('btnRefreshLibrary').onclick = refreshLibrary;
   document.getElementById('btnOpenOutputDir').onclick = () => window.kadrAPI.openFolder(state.outputDir);
-  document.getElementById('streamPlatform').onchange = (e) => {
-    if (e.target.value !== 'custom') document.getElementById('rtmpUrlInput').value = e.target.value;
-  };
   document.getElementById('btnExportBackup').onclick = () => {
     const blob = new Blob([JSON.stringify({ scenes: compositor.scenes }, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');

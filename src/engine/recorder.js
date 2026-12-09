@@ -626,31 +626,45 @@ class KadrStreamer extends EventEmitter {
     this.statsTimer = null;
   }
 
-  start({ rtmpUrl, streamKey, width = 1920, height = 1080, fps = 60, encoderId = 'h264_mf', bitrateKbps = 6000, micDevice = null }) {
+  start({ targets = [], rtmpUrl, streamKey, width = 1920, height = 1080, fps = 60, encoderId = 'h264_mf', bitrateKbps = 6000, micDevice = null }) {
     if (this.state !== 'idle') throw new Error('Vysílání již běží.');
-    if (!rtmpUrl || !streamKey) throw new Error('Zadej RTMP URL a Stream Key.');
 
-    const targetUrl = `${rtmpUrl.replace(/\/+$/, '')}/${streamKey}`;
+    const activeTargets = (targets && targets.length > 0)
+      ? targets.filter((t) => t.enabled && t.rtmpUrl && t.streamKey)
+      : (rtmpUrl && streamKey ? [{ name: 'Stream', rtmpUrl, streamKey }] : []);
+
+    if (activeTargets.length === 0) {
+      throw new Error('Enable at least one streaming platform and enter its Stream Key.');
+    }
+
+    const urls = activeTargets.map((t) => `${t.rtmpUrl.replace(/\/+$/, '')}/${t.streamKey}`);
     const args = [
       '-y',
       '-hide_banner',
       '-loglevel', 'warning',
+      '-use_wallclock_as_timestamps', '1',
       '-f', 'image2pipe',
       '-vcodec', 'mjpeg',
-      '-framerate', String(fps),
       '-i', 'pipe:0',
     ];
 
     if (micDevice) {
-      args.push('-f', 'dshow', '-i', `audio=${micDevice}`);
+      args.push('-audio_buffer_size', '20', '-f', 'dshow', '-i', `audio=${micDevice}`);
     } else {
       args.push('-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=48000');
     }
 
     args.push('-vf', `scale=${width}:${height}:flags=fast_bilinear`);
+    args.push('-fps_mode', 'cfr', '-r', String(fps));
     args.push(...buildEncoderArgs(encoderId, bitrateKbps, fps));
     args.push('-c:a', 'aac', '-b:a', '160k', '-ar', '48000');
-    args.push('-f', 'flv', targetUrl);
+
+    if (urls.length === 1) {
+      args.push('-f', 'flv', urls[0]);
+    } else {
+      const teeSpec = urls.map((u) => `[f=flv:onfail=ignore]${u}`).join('|');
+      args.push('-flags', '+global_header', '-map', '0:v', '-map', '1:a', '-f', 'tee', teeSpec);
+    }
 
     this.proc = spawn(this.ffmpegPath, args, { windowsHide: true });
     this.startedAt = Date.now();
@@ -680,8 +694,8 @@ class KadrStreamer extends EventEmitter {
       });
     }, 500);
 
-    this.emit('started', { targetUrl: rtmpUrl });
-    return { ok: true };
+    this.emit('started', { targetCount: urls.length, platforms: activeTargets.map((t) => t.name) });
+    return { ok: true, targetCount: urls.length };
   }
 
   writeFrame(buffer) {

@@ -335,6 +335,47 @@ body {
   width: 220px;
   flex-direction: column;
 }
+
+.chat-dock {
+  width: 280px;
+  height: 100%;
+  background: var(--inner-deep);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.chat-header { display: flex; justify-content: space-between; align-items: center; font-size: 12px; font-weight: 600; }
+.chat-connect-row { display: flex; gap: 6px; }
+.chat-messages {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 1.4;
+  padding-right: 4px;
+}
+.chat-msg { word-break: break-word; }
+.chat-user { font-weight: 700; margin-right: 6px; }
+.chat-sys { color: var(--text-dim); font-size: 11px; }
+
+.targets-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; max-width: 880px; }
+.target-card {
+  background: var(--inner-deep);
+  border: 1px solid var(--panel-border);
+  border-radius: 12px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.target-card.enabled { border-color: rgba(74, 144, 226, 0.5); }
+.target-head { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 600; }
 .dual-tag {
   position: absolute;
   top: 8px;
